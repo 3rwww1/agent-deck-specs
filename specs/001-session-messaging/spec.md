@@ -1,0 +1,256 @@
+# Feature specification: Session-to-session messaging
+
+**Feature branch**: `001-session-messaging`
+
+**Created**: 2026-11-30
+
+**Status**: Draft
+
+**Input**: User description: "Session-to-session messaging for agent-deck, phase 1 (native Task core with per-tool adapters) and phase 2 (full A2A 1.0.1 server). Every design decision is settled in decisions.md (Q1-Q27) and every term is defined in CONTEXT.md; the spec must follow both verbatim and invent nothing beyond them. Later topics in decisions.md are out of scope."
+
+Terms in capitals (Message, Task, Artifact, Context, Task state, Client, Client session, Script client, Push target, Agent session, Agent Card, Adopted Agent, Role, Assistant token, Tailnet, Native intake, Receipt, Completion sentinel, ETA, agent-deck extension, Core daemon) are defined in [`CONTEXT.md`](../../CONTEXT.md). Each requirement cites the decision in [`decisions.md`](../../decisions.md) it comes from.
+
+## User scenarios and testing *(mandatory)*
+
+Phase 1 covers user stories 1 to 5 inside one profile on one host. Phase 2 covers user stories 6 and 7.
+
+### User story 1 - A Client session asks an Agent session for work and gets the result (Priority: P1)
+
+A model session, for example a reviewer, asks another session in the same profile to do a piece of work. The request reaches the other session through its tool's Native intake, never by typing into its pane. The receiving session reports progress and the result on a Task, and the asking session is told when the Task is done.
+
+**Why this priority**: this is the core loop every other story builds on, and it removes the pane-typing delivery that loses or garbles messages today.
+
+**Independent test**: start two Claude sessions in one profile, send a Message that expects a result from one to the other, have the receiver complete the Task with an Artifact, and check that the sender gets exactly one plain Message naming the completed Task.
+
+**Acceptance scenarios**:
+
+1. **Given** two running sessions whose tools have a Native intake, **When** the Client session sends a Message that expects a result, **Then** agent-deck returns a Task in the submitted state at once and delivers the Message through the Native intake of the Agent session.
+2. **Given** a submitted Task, **When** the Agent session moves it to working, **Then** the Client session receives no push.
+3. **Given** a working Task, **When** the Agent session completes it with a text Artifact, **Then** the Client session receives one plain Message that names the Task and its completed state, and the Artifact is readable from the Task.
+4. **Given** a Message that does not expect a result, **When** it is sent, **Then** no Task is created and the Client gets a direct Message back.
+5. **Given** an Agent session that cannot run the Task command, **When** it prints a Completion sentinel that names the Task, **Then** the Task moves to the reported terminal state.
+6. **Given** a Task already in a terminal state, **When** a second report arrives by command or Completion sentinel, **Then** the Task keeps its first terminal state.
+
+---
+
+### User story 2 - An Agent session asks a question back (Priority: P1)
+
+The Agent session needs more information before it can finish. It moves its Task to input required with a question, and the Client answers on the same Task.
+
+**Why this priority**: without it, a blocked Task can only fail, and the Client must start the work over.
+
+**Independent test**: have the Agent session move a Task to input required, reply from the Client session with a Message naming that Task, and check that the same Task returns to working.
+
+**Acceptance scenarios**:
+
+1. **Given** a working Task, **When** the Agent session moves it to input required with a question, **Then** the Client session receives one plain Message carrying the question and the Task id.
+2. **Given** a Task in input required, **When** the Client sends a Message that names the Task id, **Then** the same Task moves back to working and the Agent session receives the answer through its Native intake.
+
+---
+
+### User story 3 - A Script client follows a Task without polling (Priority: P2)
+
+A deterministic process asks for work. A service registers a Push target so it hears about every terminal or interrupted state. A script with no listener gets or waits on the Task instead.
+
+**Why this priority**: schedulers and CI drive much of the work, and they act on events, not on model chat.
+
+**Independent test**: register a command Push target on a Task, complete the Task, and check that the command ran once with the Task id, the state and a delivery id; in a second test, run the wait command on a Task and check that it returns when the Task reaches a terminal state.
+
+**Acceptance scenarios**:
+
+1. **Given** a running Core daemon and a Message that registers a command Push target, **When** the Task reaches a terminal or interrupted state, **Then** agent-deck runs the command with the Task id, the state and one delivery id.
+2. **Given** a Push target command that fails, **When** the Core daemon retries it, **Then** the retries follow the schedule in FR-024, and after 24 hours the push shows as abandoned on the Task and in the Core daemon log.
+3. **Given** a repeated delivery, **When** the receiver sees a delivery id it already handled, **Then** the receiver can drop it, because agent-deck sends the same delivery id on every retry.
+4. **Given** a script with no listener, **When** it runs the wait command on a Task, **Then** the command returns once the Task reaches a terminal or interrupted state.
+5. **Given** a profile with no running Core daemon, **When** a Client sends a Message that registers a Push target or sets an ETA, **Then** the Message is refused with an error that names `agent-deck daemon serve`.
+
+---
+
+### User story 4 - A Client discovers which sessions can take Messages (Priority: P2)
+
+A Client lists the sessions that publish an Agent Card and reads one card to see what that session does.
+
+**Why this priority**: a Client must know which sessions can receive Messages before it sends any.
+
+**Independent test**: run the card list command in a profile with an Adopted Agent session, a session with no Adopted Agent, and a shell session, and check that the first two appear with the right names and the shell does not.
+
+**Acceptance scenarios**:
+
+1. **Given** a session owned by an Adopted Agent, **When** a Client reads its Agent Card, **Then** the card carries the name, description and skills of that Adopted Agent's Role.
+2. **Given** a session with no Adopted Agent, **When** a Client reads its Agent Card, **Then** the card describes the session by its title and tool.
+3. **Given** a shell session or a session whose tool has no Native intake, **When** a Client lists Agent Cards, **Then** that session is absent, and a Message to it is refused with no Task created.
+
+---
+
+### User story 5 - Tasks stay truthful when sessions stop, restart, or run late (Priority: P3)
+
+A Client can set an ETA, cancel a Task, and send to a stopped session. Session restarts and deletions are reflected on their open Tasks.
+
+**Why this priority**: it keeps the Task record honest, but the core loop works without it.
+
+**Independent test**: set a short ETA and let it pass; cancel a Task; delete an Agent session with an open Task; send a Message with the start-if-stopped flag to a stopped session. Check each outcome below.
+
+**Acceptance scenarios**:
+
+1. **Given** a Task with an ETA and a running Core daemon, **When** the ETA passes, **Then** the Client session receives one Message saying the Task passed its ETA, Script clients see the Task flagged overdue, and the Task state does not change.
+2. **Given** an open Task, **When** the Client cancels it, **Then** the Task moves to canceled and the Agent session is told by push.
+3. **Given** an Agent session with open Tasks, **When** it restarts, **Then** it receives one Message listing its open Tasks.
+4. **Given** an Agent session with open Tasks, **When** it is deleted, **Then** its open Tasks move to failed with the reason `agent session deleted`.
+5. **Given** a stopped Agent session, **When** a Message with the start-if-stopped flag arrives, **Then** agent-deck starts the session, waits up to 60 seconds for its Native intake, delivers, and writes a line naming the sender and the Task to the session's history.
+6. **Given** a stopped Agent session that does not come up within 60 seconds, **When** the wait ends, **Then** the Client gets a failed Receipt and the Task moves to failed with the reason `agent session did not start`.
+7. **Given** a stopped Agent session, **When** a Message without the start-if-stopped flag arrives, **Then** it is refused with the text `session stopped` only.
+8. **Given** a Core daemon that was stopped while it held pending reminders or pushes, **When** it starts again, **Then** it sends every ETA reminder that came due and reruns every pending push.
+
+---
+
+### User story 6 - An external A2A client talks to agent-deck sessions (Priority: P3, phase 2)
+
+Any client that speaks A2A 1.0.1 sends Messages to agent-deck sessions and follows their Tasks over any of the three A2A bindings.
+
+**Why this priority**: it opens agent-deck to the wider A2A ecosystem, but phase 1 already serves agent-deck's own sessions.
+
+**Independent test**: run the official A2A conformance kit against a test session on each binding and check that every required test passes.
+
+**Acceptance scenarios**:
+
+1. **Given** the A2A server and a valid Assistant token, **When** a client calls any A2A operation on any of the three bindings, **Then** the call reaches the same Task core that phase 1 uses.
+2. **Given** a call with no token or a revoked token, **When** it reaches the A2A server, **Then** it is refused, even from the same machine.
+3. **Given** an Agent session, **When** a client fetches its Agent Card from the A2A server, **Then** the card has the same content as the phase 1 card command prints, plus the three bindings and the bearer scheme.
+4. **Given** a pull request that touches the A2A server, **When** CI runs, **Then** the conformance kit runs on all three bindings and any failed required test fails the job.
+
+---
+
+### User story 7 - A Client reaches another profile or another host (Priority: P4, phase 2)
+
+A Client in one profile sends Messages to sessions of another profile, or of another machine on the user's Tailnet.
+
+**Why this priority**: it widens reach beyond phase 1, which already covers one profile on one host.
+
+**Independent test**: from one profile, call a second profile's A2A server with that profile's Assistant token; then bind a server to a Tailnet address and call it from another machine.
+
+**Acceptance scenarios**:
+
+1. **Given** two profiles on one machine, **When** a Client of the first calls the second profile's A2A server with the second profile's Assistant token, **Then** the call succeeds.
+2. **Given** a server bound to a Tailnet address, **When** a client on another Tailnet machine calls it with a valid token, **Then** the call succeeds.
+3. **Given** a bind address outside the local machine and the Tailnet ranges, **When** the server starts, **Then** it refuses that address.
+
+---
+
+### Edge cases
+
+- **Message over 64 KB**: refused with a hint to write the content to a file and send its path (Q27).
+- **Artifact over the per-Task cap**: refused with an error telling the Agent session to write a file and link it (Q11).
+- **Unknown Context id**: a Message naming a Context id agent-deck never issued is refused (Q12).
+- **Tool with no Native intake** (Gemini, Copilot, Cursor, Crush): the Message is refused until the tool gets an adapter (Q8).
+- **Native intake fails after hand-off**: the Client gets a failed Receipt and nothing is typed into the pane as a fallback (Q8).
+- **Two terminal reports race**: the first one wins and later ones change nothing (Q4).
+- **Push target command keeps failing**: the push is abandoned 24 hours after the first try (Q21).
+- **Core daemon down when a Task with an ETA or Push target is sent**: the Message is refused (Q20).
+
+## Requirements *(mandatory)*
+
+### Functional requirements
+
+**Vocabulary and scope**
+
+- **FR-001**: The feature MUST use the A2A 1.0.1 names verbatim: Message, Task, Artifact, Context and Task state (Q2).
+- **FR-002**: Phase 1 MUST reach every session in the same profile on the same host, and no other (Q7).
+- **FR-003**: Messages and Tasks MUST travel through new commands, proposed as `agent-deck message send` and `agent-deck task`. The existing `agent-deck session send` MUST keep its current behavior (Q22).
+
+**Delivery**
+
+- **FR-004**: agent-deck MUST deliver a Message to an Agent session only through its tool's Native intake: the Claude socket, the opencode 2+ queue, `codex queue`, or the pi extension socket. Nothing is ever typed into a pane (Q8).
+- **FR-005**: agent-deck MUST refuse a Message to a model tool with no Native intake, and to a shell session, without creating a Task (Q8).
+- **FR-006**: When a Native intake fails after hand-off, the Client MUST get a failed Receipt and no typed fallback (Q8).
+- **FR-007**: agent-deck MUST refuse incoming Message text over 64 KB, with a hint to write the content to a file and send its path (Q27).
+- **FR-008**: A Message with the start-if-stopped flag MUST start any stopped Agent session, whether stopped by hand or crashed, wait up to 60 seconds for its Native intake, then deliver. If the session does not come up, the Client MUST get a failed Receipt and the Task MUST move to failed with the reason `agent session did not start` (Q24, Q25).
+- **FR-009**: Every start caused by a Message MUST be written to the target session's history with the sender and the Task. Without the flag, a Message to a stopped session MUST be refused with the text `session stopped` only (Q25).
+
+**Tasks and their states**
+
+- **FR-010**: A Message that carries the "expects a result" hint in the agent-deck extension MUST become a Task in the submitted state, returned at once. A Message without the hint MUST get a direct Message back (Q3).
+- **FR-011**: The Agent session MUST be able to move its Task to working, input required, completed or failed with the Task command (Q4).
+- **FR-012**: A Completion sentinel carrying a Task id MUST move that Task to the reported terminal state, for sessions that cannot run commands (Q4).
+- **FR-013**: Terminal Task states MUST be final: the first terminal report wins (Q4).
+- **FR-014**: A Client MUST be able to cancel a Task, which moves it to canceled and tells the Agent session by push (Q6).
+- **FR-015**: A Message from the Client that names a Task in input required MUST move the same Task back to working (Q26).
+- **FR-016**: When an Agent session is deleted, its open Tasks MUST move to failed with the reason `agent session deleted`. When it restarts, it MUST receive one Message listing its open Tasks (Q6).
+- **FR-017**: A timer MUST NOT change a Task state (Q6).
+
+**Contexts and Artifacts**
+
+- **FR-018**: agent-deck MUST create every Context id. A Message without a Context starts a new one and gets its id back; a Message naming an issued id joins it; an id agent-deck never issued is refused (Q12).
+- **FR-019**: An Artifact MUST hold its text and data parts inline, under a cap of 64 KB per Task. A file part MUST be a link only, a `file://` path or an `https` URL, and agent-deck MUST never copy the file. A report over the cap MUST be refused with an error telling the Agent session to write a file and link it (Q11).
+
+**Learning of Task changes**
+
+- **FR-020**: agent-deck MUST push a plain Message to the Client session when its Task reaches a terminal or interrupted state, and never on working (Q5).
+- **FR-021**: A Script client MUST be able to register a Push target per Task. In phase 1 the target is a command; phase 2 adds URL targets (Q9).
+- **FR-022**: agent-deck MUST run a Push target on every terminal or interrupted state with the Task id, the state and one delivery id, at least once, reusing the same delivery id on every retry (Q9).
+- **FR-023**: `task get` and `task wait` MUST be available to scripts, hooks and CI with no listener (Q5, Q9).
+- **FR-024**: The Core daemon MUST retry a failed Push target command after 30 seconds, then 1, 2, 4 and 8 minutes, then every 10 minutes, and give up 24 hours after the first try. A given-up push MUST show as abandoned in `agent-deck task get` and in the Core daemon log (Q21).
+
+**ETA and the Core daemon**
+
+- **FR-025**: A Client MUST be able to set an ETA in the agent-deck extension. When it passes, the Client session MUST receive one Message saying so, and the Task MUST be flagged overdue for Script clients (Q6).
+- **FR-026**: ETA reminders and push retries MUST run only in the Core daemon, one per profile behind its owner lock. The first push on a state change MUST run in the command that made the change (Q19).
+- **FR-027**: A Message that sets an ETA or registers a Push target MUST be refused when the profile has no running Core daemon, with an error that names `agent-deck daemon serve`. A Task with neither MUST work without the Core daemon (Q20).
+- **FR-028**: On start, the Core daemon MUST send every ETA reminder that came due while it was stopped and rerun every pending push (Q20).
+
+**Storage**
+
+- **FR-029**: agent-deck MUST store Tasks in its own state database: Task state, Context, Artifacts and Push targets, which are delivery and lifecycle facts only (Q10).
+- **FR-030**: agent-deck MUST keep every Task forever, finished ones included, with its Artifacts and Push target records (Q23).
+
+**Discovery**
+
+- **FR-031**: A session's Agent Card MUST be built from the Role of the Adopted Agent that owns it: name, description and skills. A session with no Adopted Agent MUST use its title and tool. A session with no Native intake MUST publish none (Q13).
+- **FR-032**: Phase 1 MUST offer `agent-deck session card <id> --json`, printing one A2A-shaped Agent Card, and `agent-deck session cards --json`, listing every session that publishes one (Q14).
+
+**Phase 2: A2A server**
+
+- **FR-033**: The A2A server MUST mount on the existing `agent-deck web` server and require an Assistant token, as a bearer header, on every call, local ones included. Each Agent Card MUST declare that bearer scheme (Q15).
+- **FR-034**: The A2A server MUST speak JSON-RPC 2.0, gRPC and HTTP+JSON, each a thin router over the one Task core, all on the `agent-deck web` listener, and each Agent Card MUST list all three (Q16).
+- **FR-035**: The A2A server MUST serve the same Agent Card content as phase 1, one card per Agent session under its own base address `/a2a/<session-id>/`, plus an index at `/a2a/` (Q14, Q17).
+- **FR-036**: CI MUST run the official kit `a2aproject/a2a-tck` on every pull request that touches the A2A server, on all three bindings, keep its compatibility report as an artifact, and fail on any failed required test (Q17).
+- **FR-037**: Other profiles MUST be reached only through each profile's own A2A server and token, with no merged server (Q18).
+- **FR-038**: The A2A server MUST listen on the local machine by default, MAY bind to a Tailnet address, and MUST refuse any other non-local address (Q18).
+
+### Key entities
+
+- **Message**: one unit of communication between sessions. Carries text up to 64 KB, an optional Task id, an optional Context id, and the agent-deck extension (the "expects a result" hint, an optional ETA, the start-if-stopped flag).
+- **Task**: work one Agent session owns for one Client. Has an id, a Task state, a Context id, Artifacts, Push targets, an optional ETA and an overdue flag. Never deleted.
+- **Artifact**: the result of a Task. Inline text and data up to 64 KB per Task, plus file links.
+- **Context**: an id issued by agent-deck that groups related Tasks and Messages.
+- **Push target**: a command (phase 1) or URL (phase 2) a Script client registers on a Task, with its delivery attempts and an abandoned flag.
+- **Agent Card**: the A2A-shaped description of an Agent session, built from a Role or from the session's title and tool.
+- **Receipt**: the existing evidence of how far one Message got, including the failed outcome.
+
+## Success criteria *(mandatory)*
+
+### Measurable outcomes
+
+- **SC-001**: Zero Messages are delivered by typing into a pane, across every supported tool.
+- **SC-002**: For every Task that reaches a terminal or interrupted state, its Client session receives exactly one push Message for that state, and none for working.
+- **SC-003**: A Push target receives every terminal or interrupted state at least once, unless abandoned after 24 hours of failed retries.
+- **SC-004**: A stopped Agent session either takes the Message within 60 seconds or the Client gets a failed Receipt.
+- **SC-005**: Every Task created is still readable, with its Artifacts, after any number of restarts.
+- **SC-006**: The A2A conformance kit passes every required test on all three bindings.
+- **SC-007**: Every A2A call without a valid Assistant token is refused, including calls from the same machine.
+
+## Assumptions
+
+- **Decisions marked "proposed, open to correction"** in `decisions.md` hold as written until a later decision changes them: the command names (Q22), the first push running in the changing command (Q19), the catch-up on Core daemon start (Q20), the 64 KB Artifact cap (Q11), the gRPC transport and token metadata (Q16), the per-session base addresses (Q17), the Tailnet address ranges `100.64.0.0/10` and `fd7a:115c:a1e0::/48` (Q18), and the 60-second start wait (Q24).
+- **The conformance kit accepts a base address with a path.** A spike checks this; if it fails, CI gives the test session its own port (Q17).
+- **Existing agent-deck parts are reused**: the Claude socket transport, the Receipt evidence, the Completion sentinel, Adopted Agents and Roles, the `agent-deck web` server and its Assistant tokens, the Core daemon and its owner lock.
+- **Work facts stay outside agent-deck.** Whoever drives the work keeps them and learns of changes through the push (Q10).
+
+## Out of scope
+
+- Messaging between hosts by gossip or peer to peer over a Tailnet.
+- Revisiting who decides that a Message becomes a Task (Q3).
+- Deprecating the Completion sentinel fallback (Q4).
+- Native intake adapters for Gemini, Copilot, Cursor and Crush (Q8).
+- A work tracker keeping a copy of Task facts (Q10).
+- Retiring the typing path of `agent-deck session send` (Q22).
+- Discovery of other hosts' servers (Q18).
