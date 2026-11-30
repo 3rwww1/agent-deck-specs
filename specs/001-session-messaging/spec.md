@@ -179,7 +179,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **Client session stopped when its Task changes**: no push starts it; on its next start it gets one Message listing every Task that reached a terminal or interrupted state meanwhile, and none that only moved to working (C2, C13).
 - **Client session deleted before its Task changes**: the Task keeps the result and nobody is told (C2).
 - **URL Push target outside this machine and the Tailnet ranges**: refused when it is registered (C3; open: C11).
-- **Client leaves out the expects-result flag**: the Message is delivered, no Task is created, and the Client gets a direct Message back (C4), unless it names a Task, which gets that Task back (C12, C21), or sets an ETA or registers a Push target (C10).
+- **Client leaves out the expects-result flag**: the Message is delivered, no Task is created, and the Client gets a direct Message back (C4), unless it names a Task, which gets that Task back (C12, C21), or sets an ETA or registers a Push target, which is refused (C10, C20).
 - **ETA or Push target without the expects-result flag, no Task named**: `agent-deck message send` refuses the Message at input validation, with an error that names the flag. No Core daemon check runs, no session starts, and no Task is created (C10, C18).
 - **Message names a Task in a terminal state**: refused (C12).
 - **Message names a Task id that does not exist**: the send fails and no Task is created (C12).
@@ -228,8 +228,8 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 
 **Learning of Task changes**
 
-- **FR-020**: agent-deck MUST push a plain Message to the Client session when its Task reaches a terminal or interrupted state, and never on working. FR-039 covers a stopped Client session (Q5, C2). [NEEDS CLARIFICATION: C25, does this push, which carries the Task id, count as a Message that names the Task under FR-043?]
-- **FR-039**: When a Task changes while its Client session is stopped, the Task MUST keep the change and agent-deck MUST NOT start the Client session. On its next start, the Client session MUST receive one Message listing the Tasks that reached a terminal or interrupted state while it was stopped, and MUST NOT list a Task that only moved to working. A deleted Client session MUST receive nothing (C2, C13).
+- **FR-020**: agent-deck MUST push a plain Message to the Client session when its Task reaches a terminal or interrupted state, and never on working. FR-039 covers a stopped Client session (Q5, C2). [NEEDS CLARIFICATION: C25, does this push, or the FR-025 and FR-039 Messages, count as a Message that names the Task under FR-043?]
+- **FR-039**: When a Task changes while its Client session is stopped, the Task MUST keep the change and agent-deck MUST NOT start the Client session. On its next start, the Client session MUST receive one Message listing the Tasks that reached a terminal or interrupted state while it was stopped, and MUST NOT list a Task that only moved to working. A deleted Client session MUST receive nothing (C2, C13; open: C25).
 - **FR-021**: A Script client MUST be able to register a Push target per Task. In phase 1 the target is a command; phase 2 adds URL targets (Q9).
 - **FR-040**: A phase 2 URL Push target MUST point at this machine or the Tailnet ranges, the same rule FR-038 sets for the server bind address. agent-deck MUST refuse any other address when the Push target is registered (C3; open: C11, phase 2 design).
 - **FR-022**: agent-deck MUST run a Push target on every terminal or interrupted state with the Task id, the state and one delivery id, at least once, reusing the same delivery id on every retry (Q9).
@@ -238,9 +238,9 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 
 **ETA and the Core daemon**
 
-- **FR-025**: A Client MUST be able to set an ETA in the agent-deck extension. When it passes, the Client session MUST receive one Message saying so, and the Task MUST be flagged overdue for Script clients (Q6).
+- **FR-025**: A Client MUST be able to set an ETA in the agent-deck extension. When it passes, the Client session MUST receive one Message saying so, and the Task MUST be flagged overdue for Script clients (Q6; open: C25).
 - **FR-026**: ETA reminders and push retries MUST run only in the Core daemon, one per profile behind its owner lock. The first push on a state change MUST run in the command that made the change (Q19).
-- **FR-027**: A Message that sets an ETA or registers a Push target MUST be refused when the profile has no running Core daemon, with an error that names `agent-deck daemon serve`. A Task with neither MUST work without the Core daemon. On `agent-deck message send`, this check MUST run after the FR-044 input validation, and only on a Message that passes it (Q20, C18).
+- **FR-027**: A Message that sets an ETA or registers a Push target MUST be refused when the profile has no running Core daemon, with an error that names `agent-deck daemon serve`. A Task with neither MUST work without the Core daemon. On `agent-deck message send`, this check MUST run after the FR-044 input validation, and only on a Message that passes it (Q20, C18). [NEEDS CLARIFICATION: C26, does the FR-043 refusal of a Message that names a Task and sets an ETA or a Push target also come before this check?]
 - **FR-044**: `agent-deck message send` MUST refuse a Message that names no Task and sets an ETA or registers a Push target when the Client leaves out the expects-result flag. FR-043 covers a Message that names a Task. The refusal is input validation: its error MUST name the expects-result flag, and it MUST come before the FR-027 Core daemon check, before a stopped Agent session is started, before a Task is created and before delivery (C18). agent-deck MUST NOT create a Task from an ETA or a Push target alone. A plain Message with the start-if-stopped flag MUST still start a stopped Agent session without creating a Task (C10, C20; open: C19, phase 2 design).
 - **FR-028**: On start, the Core daemon MUST send every ETA reminder that came due while it was stopped and rerun every pending push (Q20).
 

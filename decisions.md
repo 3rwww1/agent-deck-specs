@@ -59,7 +59,8 @@ These block planning until they are answered.
 | C22 | C14 gives a session whose Role has a blank `spec.description` no Agent Card. Is a Message to that session refused, like one to a session with no Native intake, or delivered? | FR-005 |
 | C23 | Does `agent-deck session cards --json` skip a session whose Role has a blank `spec.description`, or fail as a whole? | FR-032 |
 | C24 | Is the Message that creates a Task the first entry of that Task's history? C16 names only later Messages, and A2A `Task.history` usually starts with the first one. | FR-041 |
-| C25 | agent-deck pushes the Client session a plain Message that carries the Task id. Does that push count as a Message that names the Task under C12, so that it joins the history or moves the Task? | FR-020 |
+| C25 | agent-deck pushes the Client session plain Messages that carry a Task id: the state change push, the ETA passed Message and the restart list. Does such a push count as a Message that names the Task under C12, so that it joins the history or moves the Task? | FR-020, FR-025, FR-039 |
+| C26 | C18 puts the C10 refusal before the Q20 Core daemon check. Does the C20 refusal also come first, so a reply that names a Task and sets an ETA gets the C20 error even when no Core daemon runs? | FR-027 |
 
 ### Phase 2 questions
 
