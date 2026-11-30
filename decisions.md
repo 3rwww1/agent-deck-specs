@@ -31,12 +31,20 @@ Working notes, moved into the spec once the session ends.
 | Q25 | A Message with the start-if-stopped flag may start any stopped Agent session, whether stopped by hand or crashed. The flag records intent only, because any session of the same user can already run `agent-deck session start`. Every such start is written to the target session's history, with a line such as "started by a Message from session reviewer-1, Task t_03" naming the sender. Without the flag, the refusal text is only "session stopped" with no hint about the flag. | settled |
 | Q26 | A Client answers an Agent session's question with a new Message that names the Task id. The same Task moves from `INPUT_REQUIRED` back to `WORKING`, as in A2A, so a later A2A server needs no translation. | settled |
 | Q27 | Incoming Message text is capped at 64 KB, the same cap Q11 set for Artifacts. An oversize Message is refused with a hint to write the content to a file and send its path. | settled |
+| C1 | Any session may change any Task. agent-deck checks neither which session moves a Task's state nor which session cancels it; terminal states stay final under Q4. The option to limit changes to the Agent session, and cancel to the Client, was declined. | settled |
+| C2 | A push to a stopped Client session never starts it. The Task keeps the result, and on its next start the Client session gets one Message listing the Tasks that changed while it was down. A deleted Client session gets nothing. | settled |
+| C3 | A phase 2 URL Push target follows the Q18 server bind rule: this machine or the Tailnet ranges only. Every other address is refused when the Push target is registered. | settled |
+| C4 | `agent-deck message send` creates a Task only when the Client passes an expects-result flag, which sets the Q3 hint. The command never sets the hint by default, and the protocol keeps Q3 unchanged. | settled |
+| C5 | Phase 1 publishes one skill per Agent Card, built from the Role description, or from the session title and tool when there is no Role. The Role format stays unchanged; a skills list on the Role waits until someone needs it. Narrows Q13. | settled |
+| C6 | Each Message's Receipt level is kept in the state database next to its Task, whether or not the optional Receipt ledger is on. When the ledger is on, the Receipt is also written there. | settled |
+| C7 | The Q25 history line is a new event on agent-deck's existing event stream, keyed by the started session, so `agent-deck events follow --session <id>` shows it. No new history table. | settled |
+| C8 | pi is out of scope for phase 1. A Message to a pi session is refused as unsupported until pi has an adapter, like the tools Q8 lists without native intake, and the bundled pi extension does not change. Overrides the pi extension socket named in Q8. | settled |
 
 ## Later topics
 
 - Gossip or peer-to-peer messaging between hosts over a tailnet (Tailscale private network), after phase 2.
 - Revisit Q3 (who decides that a Message becomes a Task).
 - Deprecate the Completion sentinel fallback from Q4.
-- Native intake adapters for Gemini, Copilot, Cursor and Crush (Q8).
+- Native intake adapters for Gemini, Copilot, Cursor and Crush (Q8), and for pi (C8).
 - A work tracker keeping a copy of Task facts (Q10), only once a concrete need appears.
 - Retire the typing path of `agent-deck session send` once the new commands work in every supported tool (Q22).

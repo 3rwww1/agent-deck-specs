@@ -56,7 +56,7 @@ An assignment of an agent to a place, paired with the Role it plays there. It ca
 _Avoid_: agent (alone), post
 
 **Role**:
-The portable job description of an Adopted Agent, with a version. The source of an Agent Card's name, description and skills. Existing agent-deck term.
+The portable job description of an Adopted Agent, with a version. The source of an Agent Card's name, description and its one skill. Existing agent-deck term.
 _Avoid_: persona, profile
 
 **Assistant token**:
