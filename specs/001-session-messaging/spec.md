@@ -16,6 +16,7 @@ Terms in capitals (Message, Task, Artifact, Context, Task state, Client, Client 
 
 - Q: Who may change a Task's state? → A: Any session may change any Task. agent-deck checks neither which session moves a Task to working, input required, completed or failed, nor which session cancels it (C1).
 - Q: What happens to a push when its Client session is stopped? → A: The Task keeps the result. When the stopped Client session next starts, it gets one Message listing the Tasks that changed while it was down. A push never starts the Client session, and a deleted Client session gets nothing (C2).
+- Q: Which Tasks does that one restart Message list? → A: Only the missed notifications of Q5: Tasks that reached a terminal or interrupted state while the Client session was stopped. Tasks that only moved to working are left out (C13).
 - Q: Which addresses may a phase 2 URL Push target use? → A: The same addresses as the server bind rule of Q18: this machine or the Tailnet ranges only. Every other address is refused when the Push target is registered (C3).
 - Q: When does `agent-deck message send` create a Task? → A: Only when the Client passes an expects-result flag, which sets the "expects a result" hint. Without the flag, no Task is created and the Client gets a direct Message back (C4).
 - Q: Where do an Agent Card's skills come from? → A: Phase 1 publishes one skill per Agent Card, built from the Role description, or from the session title and tool when there is no Role. The Role format does not change (C5).
@@ -23,6 +24,7 @@ Terms in capitals (Message, Task, Artifact, Context, Task state, Client, Client 
 - Q: Where is a start caused by a Message written? → A: As a new event on agent-deck's existing event stream, keyed by the started session, so `agent-deck events follow --session <id>` shows it. No new history table (C7).
 - Q: How does a Message reach a pi session in phase 1? → A: It does not. pi is out of scope for phase 1: a Message to a pi session is refused as unsupported until pi has an adapter, and the bundled pi extension does not change (C8).
 - Q: What happens to an ETA or Push target on a Message sent without the expects-result flag? → A: `agent-deck message send` refuses the Message before delivery, with an error that names the expects-result flag. Neither option creates a Task on its own. A plain Message with the start-if-stopped flag still starts a stopped Agent session and creates no Task (C10).
+- Q: How does a Message that names a Task combine with the expects-result hint? → A: As in A2A, the Task id names an existing Task and wins over the hint, so the Message never creates a second Task. A Task in input required moves back to working, a submitted or working Task takes the Message with no state change, and a Task in a terminal state refuses it. A Task id that names no existing Task fails and creates nothing. New work in the same Context leaves out the Task id and follows the C4 opt-in rule (C12).
 
 ## User scenarios and testing *(mandatory)*
 
@@ -61,6 +63,7 @@ The Agent session needs more information before it can finish. It moves its Task
 
 1. **Given** a working Task, **When** the Agent session moves it to input required with a question, **Then** the Client session receives one plain Message carrying the question and the Task id.
 2. **Given** a Task in input required, **When** the Client sends a Message that names the Task id, **Then** the same Task moves back to working and the Agent session receives the answer through its Native intake.
+3. **Given** a Task in a terminal state, **When** a Client sends a Message that names it, **Then** the Message is refused and no Task is created.
 
 ---
 
@@ -163,11 +166,13 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **Native intake fails after hand-off**: the Client gets a failed Receipt and nothing is typed into the pane as a fallback (Q8).
 - **Two terminal reports race**: the first one wins and later ones change nothing (Q4).
 - **A session other than the Agent session reports on a Task**: the change is accepted like the Agent session's own, and a terminal state still wins only if it comes first (C1).
-- **Client session stopped when its Task changes**: no push starts it; on its next start it gets one Message listing every Task that changed meanwhile (C2; open: C13).
+- **Client session stopped when its Task changes**: no push starts it; on its next start it gets one Message listing every Task that reached a terminal or interrupted state meanwhile, and none that only moved to working (C2, C13).
 - **Client session deleted before its Task changes**: the Task keeps the result and nobody is told (C2).
 - **URL Push target outside this machine and the Tailnet ranges**: refused when it is registered (C3; open: C11).
-- **Client leaves out the expects-result flag**: the Message is delivered, no Task is created, and the Client gets a direct Message back (C4).
+- **Client leaves out the expects-result flag**: the Message is delivered, no Task is created, and the Client gets a direct Message back (C4), unless it sets an ETA or registers a Push target (C10).
 - **ETA or Push target without the expects-result flag**: `agent-deck message send` refuses the Message before delivery, with an error that names the flag, and no Task is created (C10).
+- **Message names a Task in a terminal state**: refused (C12).
+- **Message names a Task id that does not exist**: the send fails and no Task is created (C12).
 - **`comms` ledger off**: every Message still gets its Receipt, kept in its Message record in the state database (C6, C9).
 - **Push target command keeps failing**: the push is abandoned 24 hours after the first try (Q21).
 - **Core daemon down when a Message that sets an ETA or registers a Push target is sent**: the Message is refused (Q20).
@@ -194,12 +199,13 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 
 **Tasks and their states**
 
-- **FR-010**: A Message that carries the "expects a result" hint in the agent-deck extension MUST become a Task in the submitted state, returned at once. A Message without the hint MUST get a direct Message back. `agent-deck message send` MUST set the hint only when the Client passes an expects-result flag, and never by default (Q3, C4). [NEEDS CLARIFICATION: C12, how does a Message that names a Task combine with the hint?]
+- **FR-010**: A Message that carries the "expects a result" hint in the agent-deck extension MUST become a Task in the submitted state, returned at once. A Message without the hint MUST get a direct Message back, unless FR-044 refuses it. `agent-deck message send` MUST set the hint only when the Client passes an expects-result flag, and never by default (Q3, C4). A Message that names a Task MUST follow FR-043 instead, whatever its hint (C12).
 - **FR-011**: Any session, the Agent session included, MUST be able to move a Task to working, input required, completed or failed with the Task command. agent-deck MUST NOT check the caller (Q4, C1).
 - **FR-012**: A Completion sentinel carrying a Task id MUST move that Task to the reported terminal state, for sessions that cannot run commands (Q4).
 - **FR-013**: Terminal Task states MUST be final: the first terminal report wins (Q4).
 - **FR-014**: Any session, the Client included, MUST be able to cancel a Task, which moves it to canceled and tells the Agent session by push (Q6, C1).
-- **FR-015**: A Message from any session that names a Task in input required MUST move the same Task back to working (Q26, C1). [NEEDS CLARIFICATION: C12, what happens when the named Task is not in input required?]
+- **FR-015**: A Message from any session that names a Task in input required MUST move the same Task back to working (Q26, C1).
+- **FR-043**: A Message that names a Task id MUST go to that existing Task, and agent-deck MUST NOT create a Task for it, even when it carries the "expects a result" hint. A Task in input required MUST move back to working (FR-015). A submitted or working Task MUST accept the Message with no state change. A Task in a terminal state MUST refuse it. A Task id that names no existing Task MUST fail without creating a Task. To start new work in the same Context, a Client MUST leave out the Task id, and FR-010 then applies (C12).
 - **FR-016**: When an Agent session is deleted, its open Tasks MUST move to failed with the reason `agent session deleted`. When it restarts, it MUST receive one Message listing its open Tasks (Q6).
 - **FR-017**: A timer MUST NOT change a Task state (Q6).
 
@@ -211,7 +217,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 **Learning of Task changes**
 
 - **FR-020**: agent-deck MUST push a plain Message to the Client session when its Task reaches a terminal or interrupted state, and never on working. FR-039 covers a stopped Client session (Q5, C2).
-- **FR-039**: When a Task changes while its Client session is stopped, the Task MUST keep the change and agent-deck MUST NOT start the Client session. On its next start, the Client session MUST receive one Message listing the Tasks that changed while it was stopped. A deleted Client session MUST receive nothing (C2). [NEEDS CLARIFICATION: C13, does the listing include Tasks that only moved to working?]
+- **FR-039**: When a Task changes while its Client session is stopped, the Task MUST keep the change and agent-deck MUST NOT start the Client session. On its next start, the Client session MUST receive one Message listing the Tasks that reached a terminal or interrupted state while it was stopped, and MUST NOT list a Task that only moved to working. A deleted Client session MUST receive nothing (C2, C13).
 - **FR-021**: A Script client MUST be able to register a Push target per Task. In phase 1 the target is a command; phase 2 adds URL targets (Q9).
 - **FR-040**: A phase 2 URL Push target MUST point at this machine or the Tailnet ranges, the same rule FR-038 sets for the server bind address. agent-deck MUST refuse any other address when the Push target is registered (C3; open: C11, phase 2 design).
 - **FR-022**: agent-deck MUST run a Push target on every terminal or interrupted state with the Task id, the state and one delivery id, at least once, reusing the same delivery id on every retry (Q9).
@@ -222,8 +228,8 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 
 - **FR-025**: A Client MUST be able to set an ETA in the agent-deck extension. When it passes, the Client session MUST receive one Message saying so, and the Task MUST be flagged overdue for Script clients (Q6).
 - **FR-026**: ETA reminders and push retries MUST run only in the Core daemon, one per profile behind its owner lock. The first push on a state change MUST run in the command that made the change (Q19).
-- **FR-027**: A Message that sets an ETA or registers a Push target MUST be refused when the profile has no running Core daemon, with an error that names `agent-deck daemon serve`. A Task with neither MUST work without the Core daemon (Q20).
-- **FR-042**: `agent-deck message send` MUST refuse a Message that sets an ETA or registers a Push target when the Client leaves out the expects-result flag. The refusal MUST come before delivery, and its error MUST name the expects-result flag. agent-deck MUST NOT create a Task from an ETA or a Push target alone. A plain Message with the start-if-stopped flag MUST still start a stopped Agent session without creating a Task (C10).
+- **FR-027**: A Message that sets an ETA or registers a Push target MUST be refused when the profile has no running Core daemon, with an error that names `agent-deck daemon serve`. A Task with neither MUST work without the Core daemon (Q20; open: C18).
+- **FR-044**: `agent-deck message send` MUST refuse a Message that sets an ETA or registers a Push target when the Client leaves out the expects-result flag. The refusal MUST come before delivery, and its error MUST name the expects-result flag. agent-deck MUST NOT create a Task from an ETA or a Push target alone. A plain Message with the start-if-stopped flag MUST still start a stopped Agent session without creating a Task (C10; open: C19, phase 2 design). [NEEDS CLARIFICATION: C18, does this refusal also come before the Core daemon check of FR-027 and before a stopped Agent session is started?]
 - **FR-028**: On start, the Core daemon MUST send every ETA reminder that came due while it was stopped and rerun every pending push (Q20).
 
 **Storage**

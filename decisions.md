@@ -6,7 +6,7 @@ Working notes, moved into the spec once the session ends.
 |---|---|---|
 | Q1 | Specs live in a new public repo, `3rwww1/agent-deck-specs`, driven by SpecKit. | settled |
 | Q2 | The vocabulary is A2A's, verbatim: Message, Task, Artifact, Context, Task state. Checked against `specification/a2a.proto` at `v1.0.1`. | settled |
-| Q3 | The Client session hints "expects a result" through an agent-deck A2A extension, and agent-deck decides: hinted Messages become a Task in `SUBMITTED` returned at once, others get a direct Message back. | settled, may be revisited |
+| Q3 | The Client session hints "expects a result" through an agent-deck A2A extension, and agent-deck decides: hinted Messages become a Task in `SUBMITTED` returned at once, others get a direct Message back. | settled, may be revisited, narrowed by C12 |
 | Q4 | The Agent session moves a Task with an explicit `agent-deck task` command (complete, fail, input-required, working). The Completion sentinel gains a `task=<id>` field as the fallback for sessions that cannot run commands. Terminal states are final, so the first report wins. The sentinel fallback is transitional and gets deprecated once the command works in every supported tool. | settled, fallback to be deprecated, amended by C1 |
 | Q5 | A Client learns of Task changes two ways. Push is the default for model sessions: agent-deck sends the Client session a plain Message when the Task reaches a terminal or interrupted state, never on `WORKING`. Get and wait (`agent-deck task get`, `task wait`) are for deterministic processes (scripts, hooks, CI), and the spec says so explicitly. | settled, amended by Q9, C2 |
 | Q6 | No timer ever changes a Task state. A Client may set an ETA, carried in the agent-deck A2A extension because A2A 1.0.1 has no deadline field; passing it pushes the Client session one Message ("t_03 passed its ETA") and flags the Task overdue for Script clients. Agent session restart: one Message listing its open Tasks. Agent session deleted: its open Tasks move to `FAILED` ("agent session deleted"). `agent-deck task cancel` moves a Task to `CANCELED` (A2A `CancelTask`) and tells the Agent session by push. | settled, amended by C1 |
@@ -32,7 +32,7 @@ Working notes, moved into the spec once the session ends.
 | Q26 | A Client answers an Agent session's question with a new Message that names the Task id. The same Task moves from `INPUT_REQUIRED` back to `WORKING`, as in A2A, so a later A2A server needs no translation. | settled, amended by C1 |
 | Q27 | Incoming Message text is capped at 64 KB, the same cap Q11 set for Artifacts. An oversize Message is refused with a hint to write the content to a file and send its path. | settled |
 | C1 | Any session may change any Task. agent-deck checks neither which session moves a Task's state nor which session cancels it; terminal states stay final under Q4. The option to limit changes to the Agent session, and cancel to the Client, was declined. Amends Q4, Q6, Q26. | settled |
-| C2 | A push to a stopped Client session never starts it. The Task keeps the result, and on its next start the Client session gets one Message listing the Tasks that changed while it was down. A deleted Client session gets nothing. Amends Q5. | settled |
+| C2 | A push to a stopped Client session never starts it. The Task keeps the result, and on its next start the Client session gets one Message listing the Tasks that changed while it was down. A deleted Client session gets nothing. Amends Q5. | settled, narrowed by C13 |
 | C3 | A phase 2 URL Push target follows the Q18 server bind rule: this machine or the Tailnet ranges only. Every other address is refused when the Push target is registered. | settled |
 | C4 | `agent-deck message send` creates a Task only when the Client passes an expects-result flag, which sets the Q3 hint. The command never sets the hint by default, and the protocol keeps Q3 unchanged. Amends Q24 and Q25: a Message to a stopped Agent session may carry no Task. | settled, narrowed by C10 |
 | C5 | Phase 1 publishes one skill per Agent Card, built from the Role description, or from the session title and tool when there is no Role. The Role format stays unchanged; a skills list on the Role waits until someone needs it. Narrows Q13. | settled |
@@ -41,6 +41,8 @@ Working notes, moved into the spec once the session ends.
 | C8 | pi is out of scope for phase 1. A Message to a pi session is refused as unsupported until pi has an adapter, like the tools Q8 lists without native intake, and the bundled pi extension does not change. Amends Q8 by dropping the pi extension socket it names. | settled |
 | C9 | Every Message gets a Message record in agent-deck's existing per-profile state database (`state.db`), plain sends with no Task included. The record holds the Receipt of the latest delivery attempt, which is the Message's current Receipt. A Task, which exists only when the Client opts in (C4), points to its Message. When the optional `comms` ledger is on, Receipts are still written there too. Amends Q10 and C6. | settled |
 | C10 | `agent-deck message send` refuses a Message that sets an ETA or registers a Push target when the Client leaves out the expects-result flag. The refusal comes before delivery, and its error names the expects-result flag. Neither option creates a Task on its own. A plain Message with the start-if-stopped flag still starts a stopped Agent session and creates no Task. Narrows C4. | settled |
+| C12 | A Message that names a Task follows A2A ([Send Message](https://a2a-protocol.org/latest/specification/#311-send-message), [Multi-turn interactions](https://a2a-protocol.org/latest/specification/#34-multi-turn-interactions)). The Task id names an existing Task and takes precedence over the Q3 hint, so the Message never creates a second Task. A reply to a Task in `INPUT_REQUIRED` resumes the same Task (Q26). A `SUBMITTED` or `WORKING` Task accepts the Message with no automatic transition. A terminal Task rejects it. A Task id that names no existing Task fails rather than creating a Task. New work in the same Context omits the Task id and keeps the C4 opt-in rule. Narrows Q3. | settled |
+| C13 | The one Message a Client session gets on restart lists only the missed notifications of Q5: Tasks that reached a terminal or interrupted state while it was stopped. Tasks that only moved to working are left out. Narrows C2. | settled |
 
 ## Open questions
 
@@ -48,12 +50,11 @@ These block planning until they are answered.
 
 | # | Question | Marked on |
 |---|---|---|
-| C12 | How does a Message that names a Task combine with the expects-result hint, and what happens when the named Task is not waiting on input? | FR-010, FR-015 |
-| C13 | Does a stopped Client's restart listing include Tasks that only moved to working? | FR-039, stopped Client edge case |
 | C14 | What does an Agent Card carry when its Role has no description? | FR-031 |
 | C15 | How does a Message carry the start-if-stopped flag? | Message entity, agent-deck extension in `CONTEXT.md` |
 | C16 | Which Message does a Task point to when later Messages name it? | FR-041, Task entity |
 | C17 | How long does agent-deck keep a Message record? | FR-041 |
+| C18 | When a send sets an ETA or a Push target without the expects-result flag, does the C10 refusal also come before the Q20 Core daemon check and before a stopped Agent session is started? | FR-044, FR-027 |
 
 ### Phase 2 questions
 
@@ -62,6 +63,7 @@ These stay open until phase 2 design and do not block phase 1 planning. URL Push
 | # | Question | Marked on |
 |---|---|---|
 | C11 | How and when does agent-deck check a URL Push target address against the C3 boundary? | FR-040, URL Push target edge case |
+| C19 | What does the A2A server do with a Message that carries an ETA or a Push target but no "expects a result" hint? C10 covers only `agent-deck message send`. | FR-044 |
 
 ## Later topics
 
