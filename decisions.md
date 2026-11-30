@@ -34,6 +34,7 @@ Working notes, moved into the spec once the session ends.
 | C1 | Any session may change any Task. agent-deck checks neither which session moves a Task's state nor which session cancels it; terminal states stay final under Q4. The option to limit changes to the Agent session, and cancel to the Client, was declined. | settled |
 | C2 | A push to a stopped Client session never starts it. The Task keeps the result, and on its next start the Client session gets one Message listing the Tasks that changed while it was down. A deleted Client session gets nothing. | settled |
 | C3 | A phase 2 URL Push target follows the Q18 server bind rule: this machine or the Tailnet ranges only. Every other address is refused when the Push target is registered. | settled |
+| C4 | `agent-deck message send` creates a Task only when the Client passes an expects-result flag, which sets the Q3 hint. The command never sets the hint by default, and the protocol keeps Q3 unchanged. | settled |
 
 ## Later topics
 

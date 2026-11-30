@@ -17,6 +17,7 @@ Terms in capitals (Message, Task, Artifact, Context, Task state, Client, Client 
 - Q: Who may change a Task's state? → A: Any session may change any Task. agent-deck checks neither which session moves a Task to working, input required, completed or failed, nor which session cancels it (C1).
 - Q: What happens to a push when its Client session is stopped? → A: The Task keeps the result. When the stopped Client session next starts, it gets one Message listing the Tasks that changed while it was down. A push never starts the Client session, and a deleted Client session gets nothing (C2).
 - Q: Which addresses may a phase 2 URL Push target use? → A: The same addresses as the server bind rule of Q18: this machine or the Tailnet ranges only. Every other address is refused when the Push target is registered (C3).
+- Q: When does `agent-deck message send` create a Task? → A: Only when the Client passes an expects-result flag, which sets the "expects a result" hint. Without the flag, no Task is created and the Client gets a direct Message back (C4).
 
 ## User scenarios and testing *(mandatory)*
 
@@ -36,8 +37,9 @@ A model session, for example a reviewer, asks another session in the same profil
 2. **Given** a submitted Task, **When** the Agent session moves it to working, **Then** the Client session receives no push.
 3. **Given** a working Task, **When** the Agent session completes it with a text Artifact, **Then** the Client session receives one plain Message that names the Task and its completed state, and the Artifact is readable from the Task.
 4. **Given** a Message that does not expect a result, **When** it is sent, **Then** no Task is created and the Client gets a direct Message back.
-5. **Given** an Agent session that cannot run the Task command, **When** it prints a Completion sentinel that names the Task, **Then** the Task moves to the reported terminal state.
-6. **Given** a Task already in a terminal state, **When** a second report arrives by command or Completion sentinel, **Then** the Task keeps its first terminal state.
+5. **Given** a Client running `agent-deck message send`, **When** it passes the expects-result flag, **Then** a Task is created; **When** it leaves the flag out, **Then** no Task is created.
+6. **Given** an Agent session that cannot run the Task command, **When** it prints a Completion sentinel that names the Task, **Then** the Task moves to the reported terminal state.
+7. **Given** a Task already in a terminal state, **When** a second report arrives by command or Completion sentinel, **Then** the Task keeps its first terminal state.
 
 ---
 
@@ -157,6 +159,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **Client session stopped when its Task changes**: no push starts it; on its next start it gets one Message listing every Task that changed meanwhile (C2).
 - **Client session deleted before its Task changes**: the Task keeps the result and nobody is told (C2).
 - **URL Push target outside this machine and the Tailnet ranges**: refused when it is registered (C3).
+- **Client leaves out the expects-result flag**: the Message is delivered, no Task is created, and the Client gets a direct Message back (C4).
 - **Push target command keeps failing**: the push is abandoned 24 hours after the first try (Q21).
 - **Core daemon down when a Task with an ETA or Push target is sent**: the Message is refused (Q20).
 
@@ -181,7 +184,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 
 **Tasks and their states**
 
-- **FR-010**: A Message that carries the "expects a result" hint in the agent-deck extension MUST become a Task in the submitted state, returned at once. A Message without the hint MUST get a direct Message back (Q3).
+- **FR-010**: A Message that carries the "expects a result" hint in the agent-deck extension MUST become a Task in the submitted state, returned at once. A Message without the hint MUST get a direct Message back. `agent-deck message send` MUST set the hint only when the Client passes an expects-result flag, and never by default (Q3, C4).
 - **FR-011**: Any session, the Agent session included, MUST be able to move a Task to working, input required, completed or failed with the Task command. agent-deck MUST NOT check which session calls (Q4, C1).
 - **FR-012**: A Completion sentinel carrying a Task id MUST move that Task to the reported terminal state, for sessions that cannot run commands (Q4).
 - **FR-013**: Terminal Task states MUST be final: the first terminal report wins (Q4).
