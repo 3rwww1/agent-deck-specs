@@ -244,7 +244,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 
 ### Key entities
 
-- **Message**: one unit of communication between sessions. Carries text up to 64 KB, an optional Task id, an optional Context id, an optional start-if-stopped flag, and the agent-deck extension (the "expects a result" hint, an optional ETA).
+- **Message**: one unit of communication between sessions. Carries text up to 64 KB, an optional Task id, an optional Context id, an optional start-if-stopped flag (open: C15), and the agent-deck extension (the "expects a result" hint, an optional ETA).
 - **Task**: work one Agent session owns for one Client. Has an id, a Task state, a Context id, Artifacts, Push targets, an optional ETA and an overdue flag. Never deleted.
 - **Artifact**: the result of a Task. Inline text and data up to 64 KB per Task, plus file links.
 - **Context**: an id issued by agent-deck that groups related Tasks and Messages.
