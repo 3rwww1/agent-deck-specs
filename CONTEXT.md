@@ -48,7 +48,7 @@ The session that receives a Message and owns the resulting Task. Only a session 
 _Avoid_: receiver, worker, child
 
 **Agent Card**:
-The description a session publishes to say it can take Messages. It is built from the Role of the Adopted Agent that owns the session; a session with no Adopted Agent describes itself by its title and tool. A session whose tool has no Native intake, such as a shell, publishes none. A2A `AgentCard`.
+The description a session publishes to say it can take Messages. It is built from the Role of the Adopted Agent that owns the session; a session with no Adopted Agent describes itself by its title and tool. A session whose tool has no Native intake, such as a shell, publishes none, and neither does a pi session in phase 1. A2A `AgentCard`.
 _Avoid_: agent card (the preview panel of an Adopted Agent)
 
 **Adopted Agent**:
@@ -74,7 +74,7 @@ _Avoid_: paste, send-keys, injection
 ### Delivery evidence
 
 **Receipt**:
-The evidence a Client holds about how far one Message got, which only ever strengthens: durable, attempted, transport accepted, context observed, application acknowledged. Existing agent-deck term from the `comms` ledger, unrelated to Task state. agent-deck also keeps it in its state database, whether or not the `comms` ledger is on.
+The evidence a Client holds about how far one Message got, which only ever strengthens: durable, attempted, transport accepted, context observed, application acknowledged. Existing agent-deck term from the `comms` ledger, unrelated to Task state. This feature also keeps it in agent-deck's state database, whether or not the `comms` ledger is on.
 _Avoid_: `ack`, delivery status
 
 **Completion sentinel**:
