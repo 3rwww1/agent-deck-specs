@@ -20,6 +20,7 @@ Terms in capitals (Message, Task, Artifact, Context, Task state, Client, Client 
 - Q: When does `agent-deck message send` create a Task? → A: Only when the Client passes an expects-result flag, which sets the "expects a result" hint. Without the flag, no Task is created and the Client gets a direct Message back (C4).
 - Q: Where do an Agent Card's skills come from? → A: Phase 1 publishes one skill per Agent Card, built from the Role description, or from the session title and tool when there is no Role. The Role format does not change (C5).
 - Q: Where does a Message's Receipt live? → A: In the state database next to its Task, whether or not the optional Receipt ledger is on. When the ledger is on, the Receipt is also written there (C6).
+- Q: Where is a start caused by a Message written? → A: As a new event on agent-deck's existing event stream, keyed by the started session, so `agent-deck events follow --session <id>` shows it. No new history table (C7).
 
 ## User scenarios and testing *(mandatory)*
 
@@ -108,7 +109,7 @@ A Client can set an ETA, cancel a Task, and send to a stopped session. Session r
 2. **Given** an open Task, **When** the Client cancels it, **Then** the Task moves to canceled and the Agent session is told by push.
 3. **Given** an Agent session with open Tasks, **When** it restarts, **Then** it receives one Message listing its open Tasks.
 4. **Given** an Agent session with open Tasks, **When** it is deleted, **Then** its open Tasks move to failed with the reason `agent session deleted`.
-5. **Given** a stopped Agent session, **When** a Message with the start-if-stopped flag arrives, **Then** agent-deck starts the session, waits up to 60 seconds for its Native intake, delivers, and writes a line naming the sender and the Task to the session's history.
+5. **Given** a stopped Agent session, **When** a Message with the start-if-stopped flag arrives, **Then** agent-deck starts the session, waits up to 60 seconds for its Native intake, delivers, and publishes an event naming the sender and the Task, which `agent-deck events follow --session <id>` shows.
 6. **Given** a stopped Agent session that does not come up within 60 seconds, **When** the wait ends, **Then** the Client gets a failed Receipt and the Task moves to failed with the reason `agent session did not start`.
 7. **Given** a stopped Agent session, **When** a Message without the start-if-stopped flag arrives, **Then** it is refused with the text `session stopped` only.
 8. **Given** a Core daemon that was stopped while it held pending reminders or pushes, **When** it starts again, **Then** it sends every ETA reminder that came due and reruns every pending push.
@@ -183,7 +184,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **FR-006**: When a Native intake fails after hand-off, the Client MUST get a failed Receipt and no typed fallback (Q8).
 - **FR-007**: agent-deck MUST refuse incoming Message text over 64 KB, with a hint to write the content to a file and send its path (Q27).
 - **FR-008**: A Message with the start-if-stopped flag MUST start any stopped Agent session, whether stopped by hand or crashed, wait up to 60 seconds for its Native intake, then deliver. If the session does not come up, the Client MUST get a failed Receipt and the Task MUST move to failed with the reason `agent session did not start` (Q24, Q25).
-- **FR-009**: Every start caused by a Message MUST be written to the target session's history with the sender and the Task. Without the flag, a Message to a stopped session MUST be refused with the text `session stopped` only (Q25).
+- **FR-009**: Every start caused by a Message MUST be published as a new event on agent-deck's existing event stream, keyed by the target session and naming the sender and the Task, so `agent-deck events follow --session <id>` shows it, and agent-deck MUST NOT add a history table for it. Without the flag, a Message to a stopped session MUST be refused with the text `session stopped` only (Q25, C7).
 
 **Tasks and their states**
 

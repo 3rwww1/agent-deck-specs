@@ -37,6 +37,7 @@ Working notes, moved into the spec once the session ends.
 | C4 | `agent-deck message send` creates a Task only when the Client passes an expects-result flag, which sets the Q3 hint. The command never sets the hint by default, and the protocol keeps Q3 unchanged. | settled |
 | C5 | Phase 1 publishes one skill per Agent Card, built from the Role description, or from the session title and tool when there is no Role. The Role format stays unchanged; a skills list on the Role waits until someone needs it. Narrows Q13. | settled |
 | C6 | Each Message's Receipt level is kept in the state database next to its Task, whether or not the optional Receipt ledger is on. When the ledger is on, the Receipt is also written there. | settled |
+| C7 | The Q25 history line is a new event on agent-deck's existing event stream, keyed by the started session, so `agent-deck events follow --session <id>` shows it. No new history table. | settled |
 
 ## Later topics
 
