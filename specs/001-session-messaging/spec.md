@@ -161,13 +161,13 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **Native intake fails after hand-off**: the Client gets a failed Receipt and nothing is typed into the pane as a fallback (Q8).
 - **Two terminal reports race**: the first one wins and later ones change nothing (Q4).
 - **A session other than the Agent session reports on a Task**: the change is accepted like the Agent session's own, and a terminal state still wins only if it comes first (C1).
-- **Client session stopped when its Task changes**: no push starts it; on its next start it gets one Message listing every Task that changed meanwhile (C2).
+- **Client session stopped when its Task changes**: no push starts it; on its next start it gets one Message listing every Task that changed meanwhile (C2; open: C13).
 - **Client session deleted before its Task changes**: the Task keeps the result and nobody is told (C2).
-- **URL Push target outside this machine and the Tailnet ranges**: refused when it is registered (C3).
+- **URL Push target outside this machine and the Tailnet ranges**: refused when it is registered (C3; open: C11).
 - **Client leaves out the expects-result flag**: the Message is delivered, no Task is created, and the Client gets a direct Message back (C4).
-- **`comms` ledger off**: every Message still gets its Receipt, kept in the state database (C6).
+- **`comms` ledger off**: every Message still gets its Receipt, kept in the state database (C6; open: C9).
 - **Push target command keeps failing**: the push is abandoned 24 hours after the first try (Q21).
-- **Core daemon down when a Task with an ETA or Push target is sent**: the Message is refused (Q20).
+- **Core daemon down when a Task with an ETA or Push target is sent**: the Message is refused (Q20; open: C10).
 
 ## Requirements *(mandatory)*
 
@@ -250,7 +250,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **Context**: an id issued by agent-deck that groups related Tasks and Messages.
 - **Push target**: a command (phase 1) or URL on this machine or the Tailnet (phase 2) a Script client registers on a Task, with its delivery attempts and an abandoned flag.
 - **Agent Card**: the A2A-shaped description of an Agent session, built from a Role or from the session's title and tool, with exactly one skill.
-- **Receipt**: the existing evidence of how far one Message got, including the failed outcome. Kept next to the Task in the state database, and in the `comms` ledger when that is on.
+- **Receipt**: the existing evidence of how far one Message got, including the failed outcome. Kept next to the Task in the state database, and in the `comms` ledger when that is on (open: C9).
 
 ## Success criteria *(mandatory)*
 
