@@ -34,5 +34,5 @@
 ## Notes
 
 - **Command names, tool intakes and the A2A bindings appear in the requirements on purpose.** agent-deck is a command-line tool and A2A is a wire protocol, so these are the user-facing contract that `decisions.md` settled, not implementation choices. Languages, libraries and code structure stay out.
-- **Five open questions, C14-C18 in `decisions.md`**: four [NEEDS CLARIFICATION] markers sit on FR-031, FR-041 (C16 and C17) and FR-044. Seven more lines carry an `(open: Cn)` pointer: six in the spec and one in `CONTEXT.md`. C15 has pointers only. C11 and C19 are phase 2 questions that do not block phase 1 planning. Q1-Q27, C1-C10, C12 and C13 settled every other choice. Decisions marked "proposed, open to correction" are listed under Assumptions.
+- **Two open questions in `decisions.md`, C20 and C21**: both sit as [NEEDS CLARIFICATION] markers on FR-043. Five more lines point at a question with `(open: Cn)`: four in the spec, one in `CONTEXT.md`. C11, C15 and C19 wait for phase 2. Q1-Q27, C1-C10 and C12-C18 settled the rest. Decisions still marked as proposed sit under Assumptions.
 - **One open dependency**: the Q17 spike on whether the conformance kit accepts a base address with a path.

@@ -11,7 +11,7 @@ One unit of communication from one session to another, carrying text and optiona
 _Avoid_: send, ping, note
 
 **Task**:
-A unit of work one session owns for another, with an id, a Task state, and the Artifacts it produced. A2A `Task`.
+A unit of work one session owns for another, with an id, a Task state, and the Artifacts it produced. It remembers the Message that created it, and each later Message that names it joins its history. A2A `Task`.
 _Avoid_: job, request, ticket
 
 **Artifact**:
@@ -48,7 +48,7 @@ The session that receives a Message and owns the resulting Task. Only a session 
 _Avoid_: receiver, worker, child
 
 **Agent Card**:
-The description a session publishes to say it can take Messages. It is built from the Role of the Adopted Agent that owns the session; a session with no Adopted Agent describes itself by its title and tool. A session whose tool has no Native intake, such as a shell, publishes none, and neither does a pi session in phase 1. A2A `AgentCard`.
+The description a session publishes to say it can take Messages. It is built from the Role of the Adopted Agent that owns the session; a session with no Adopted Agent describes itself by its title and tool. A session whose Role has no description publishes none. A session whose tool has no Native intake, such as a shell, publishes none, and neither does a pi session in phase 1. A2A `AgentCard`.
 _Avoid_: agent card (the preview panel of an Adopted Agent)
 
 **Adopted Agent**:
@@ -88,7 +88,7 @@ The time by which a Client expects a Task to reach a terminal Task state. Passin
 _Avoid_: deadline, timeout, expiry
 
 **agent-deck extension**:
-The one A2A extension, named by its URI, that carries what A2A lacks: the hint that a Message expects a result, and the ETA (open: C15).
+The one A2A extension, named by its URI, that carries what A2A lacks: the hint that a Message expects a result, and the ETA (open: C15, phase 2 design).
 _Avoid_: custom fields, metadata hack
 
 ### Where it runs

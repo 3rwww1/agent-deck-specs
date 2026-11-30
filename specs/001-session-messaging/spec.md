@@ -20,10 +20,14 @@ Terms in capitals (Message, Task, Artifact, Context, Task state, Client, Client 
 - Q: Which addresses may a phase 2 URL Push target use? → A: The same addresses as the server bind rule of Q18: this machine or the Tailnet ranges only. Every other address is refused when the Push target is registered (C3).
 - Q: When does `agent-deck message send` create a Task? → A: Only when the Client passes an expects-result flag, which sets the "expects a result" hint. Without the flag, no Task is created and the Client gets a direct Message back (C4).
 - Q: Where do an Agent Card's skills come from? → A: Phase 1 publishes one skill per Agent Card, built from the Role description, or from the session title and tool when there is no Role. The Role format does not change (C5).
-- Q: Where does a Message's Receipt live? → A: In a Message record in the state database, kept for every Message, plain sends with no Task included. The record holds the Receipt of the latest delivery attempt, which is the Message's current Receipt, and a Task points to its Message. When the optional `comms` ledger is on, each Receipt is also written there (C6, C9).
+- Q: What does an Agent Card carry when its Role has no description? → A: There is no card. Publishing an Agent Card backed by a Role needs a `spec.description` that is not blank, so agent-deck refuses publication with an error that names `spec.description` and builds no fallback for a Role that exists. `spec.description` stays optional when a Role is checked or run. A session with no Role at all keeps the title and tool fallback (C14).
+- Q: Where does a Message's Receipt live? → A: In a Message record in the state database, kept for every Message, plain sends with no Task included. The record holds the Receipt of the latest delivery attempt, which is the Message's current Receipt, and a Task points to the Message that created it. When the optional `comms` ledger is on, each Receipt is also written there (C6, C9).
+- Q: Which Message does a Task point to when later Messages name it? → A: Always the Message that created it. Later Messages carry the same Task id and join the Task's history without changing that link. The link is agent-deck's own state; over A2A the same facts show as `Message.taskId` and `Task.history` (C16).
+- Q: How long does agent-deck keep a Message record? → A: Forever, like a Task (Q23). Every Message record stays in `state.db`, plain sends included, with no time-based expiry, so Task links and histories stay whole. The optional `comms` ledger keeps its own retention (C17).
 - Q: Where is a start caused by a Message written? → A: As a new event on agent-deck's existing event stream, keyed by the started session, so `agent-deck events follow --session <id>` shows it. No new history table (C7).
 - Q: How does a Message reach a pi session in phase 1? → A: It does not. pi is out of scope for phase 1: a Message to a pi session is refused as unsupported until pi has an adapter, and the bundled pi extension does not change (C8).
 - Q: What happens to an ETA or Push target on a Message sent without the expects-result flag? → A: `agent-deck message send` refuses the Message before delivery, with an error that names the expects-result flag. Neither option creates a Task on its own. A plain Message with the start-if-stopped flag still starts a stopped Agent session and creates no Task (C10).
+- Q: Does that refusal come before the Core daemon check and before a stopped Agent session starts? → A: Yes. The refusal is input validation, so its error names the expects-result flag before agent-deck checks for a running Core daemon, starts a stopped Agent session, creates a Task or delivers anything. The Q20 Core daemon check still applies to a valid Message that needs it (C18).
 - Q: How does a Message that names a Task combine with the expects-result hint? → A: As in A2A, the Task id names an existing Task and wins over the hint, so the Message never creates a second Task. A Task in input required moves back to working, a submitted or working Task takes the Message with no state change, and a Task in a terminal state refuses it. A Task id that names no existing Task fails and creates nothing. New work in the same Context leaves out the Task id and follows the C4 opt-in rule (C12).
 
 ## User scenarios and testing *(mandatory)*
@@ -43,11 +47,11 @@ A model session, for example a reviewer, asks another session in the same profil
 1. **Given** two running sessions whose tools have a Native intake, **When** the Client session sends a Message that expects a result, **Then** agent-deck returns a Task in the submitted state at once and delivers the Message through the Native intake of the Agent session.
 2. **Given** a submitted Task, **When** the Agent session moves it to working, **Then** the Client session receives no push.
 3. **Given** a working Task, **When** the Agent session completes it with a text Artifact, **Then** the Client session receives one plain Message that names the Task and its completed state, and the Artifact is readable from the Task.
-4. **Given** a Message that does not expect a result, **When** it is sent, **Then** no Task is created and the Client gets a direct Message back.
-5. **Given** a Client running `agent-deck message send`, **When** it passes the expects-result flag, **Then** a Task is created; **When** it leaves the flag out, **Then** no Task is created.
+4. **Given** a Message that does not expect a result and names no Task, **When** it is sent, **Then** no Task is created and the Client gets a direct Message back.
+5. **Given** a Client running `agent-deck message send` with a Message that names no Task, **When** it passes the expects-result flag, **Then** a Task is created; **When** it leaves the flag out, **Then** no Task is created.
 6. **Given** an Agent session that cannot run the Task command, **When** it prints a Completion sentinel that names the Task, **Then** the Task moves to the reported terminal state.
 7. **Given** a Task already in a terminal state, **When** a second report arrives by command or Completion sentinel, **Then** the Task keeps its first terminal state.
-8. **Given** a Client running `agent-deck message send` without the expects-result flag, **When** it sets an ETA or registers a Push target, **Then** the Message is refused before delivery with an error that names the flag, and no Task is created.
+8. **Given** a Client running `agent-deck message send` without the expects-result flag, **When** it sets an ETA or registers a Push target, **Then** the Message is refused with an error that names the flag, before any Core daemon check or session start, and no Task is created.
 
 ---
 
@@ -64,6 +68,7 @@ The Agent session needs more information before it can finish. It moves its Task
 1. **Given** a working Task, **When** the Agent session moves it to input required with a question, **Then** the Client session receives one plain Message carrying the question and the Task id.
 2. **Given** a Task in input required, **When** the Client sends a Message that names the Task id, **Then** the same Task moves back to working and the Agent session receives the answer through its Native intake.
 3. **Given** a Task in a terminal state, **When** a Client sends a Message that names it, **Then** the Message is refused and no Task is created.
+4. **Given** a working Task, **When** a Client sends a Message that names it, **Then** the Agent session receives the Message, the Message joins the Task's history, and the Task stays working.
 
 ---
 
@@ -97,7 +102,8 @@ A Client lists the sessions that publish an Agent Card and reads one card to see
 
 1. **Given** a session owned by an Adopted Agent, **When** a Client reads its Agent Card, **Then** the card carries the name and description of that Adopted Agent's Role, and one skill built from the Role description.
 2. **Given** a session with no Adopted Agent, **When** a Client reads its Agent Card, **Then** the card describes the session by its title and tool, with one skill built from them.
-3. **Given** a shell session or a session whose tool has no Native intake, **When** a Client lists Agent Cards, **Then** that session is absent, and a Message to it is refused with no Task created.
+3. **Given** a session owned by an Adopted Agent whose Role has a blank `spec.description`, **When** its Agent Card is published, **Then** publication is refused with an error that names `spec.description`, and no card is built from the session title and tool.
+4. **Given** a shell session or a session whose tool has no Native intake, **When** a Client lists Agent Cards, **Then** that session is absent, and a Message to it is refused with no Task created.
 
 ---
 
@@ -163,16 +169,18 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **Unknown Context id**: a Message naming a Context id agent-deck never issued is refused (Q12).
 - **Tool with no Native intake** (Gemini, Copilot, Cursor, Crush): the Message is refused until the tool gets an adapter (Q8).
 - **pi session in phase 1**: unsupported, so the Message is refused and the session publishes no Agent Card (C8).
+- **Role with a blank `spec.description`**: the session publishes no Agent Card, and publication fails with an error that names `spec.description`. The Role is still checked and run as before (C14).
 - **Native intake fails after hand-off**: the Client gets a failed Receipt and nothing is typed into the pane as a fallback (Q8).
 - **Two terminal reports race**: the first one wins and later ones change nothing (Q4).
 - **A session other than the Agent session reports on a Task**: the change is accepted like the Agent session's own, and a terminal state still wins only if it comes first (C1).
 - **Client session stopped when its Task changes**: no push starts it; on its next start it gets one Message listing every Task that reached a terminal or interrupted state meanwhile, and none that only moved to working (C2, C13).
 - **Client session deleted before its Task changes**: the Task keeps the result and nobody is told (C2).
 - **URL Push target outside this machine and the Tailnet ranges**: refused when it is registered (C3; open: C11).
-- **Client leaves out the expects-result flag**: the Message is delivered, no Task is created, and the Client gets a direct Message back (C4), unless it sets an ETA or registers a Push target (C10).
-- **ETA or Push target without the expects-result flag**: `agent-deck message send` refuses the Message before delivery, with an error that names the flag, and no Task is created (C10).
+- **Client leaves out the expects-result flag**: the Message is delivered, no Task is created, and the Client gets a direct Message back (C4), unless it names a Task (C12) or sets an ETA or registers a Push target (C10).
+- **ETA or Push target without the expects-result flag**: `agent-deck message send` refuses the Message at input validation, with an error that names the flag. No Core daemon check runs, no session starts, and no Task is created (C10, C18).
 - **Message names a Task in a terminal state**: refused (C12).
 - **Message names a Task id that does not exist**: the send fails and no Task is created (C12).
+- **Message names a Task and a different Context id**: refused, as A2A requires. A Message that names only the Task id joins that Task's Context (C12).
 - **`comms` ledger off**: every Message still gets its Receipt, kept in its Message record in the state database (C6, C9).
 - **Push target command keeps failing**: the push is abandoned 24 hours after the first try (Q21).
 - **Core daemon down when a Message that sets an ETA or registers a Push target is sent**: the Message is refused (Q20).
@@ -205,7 +213,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **FR-013**: Terminal Task states MUST be final: the first terminal report wins (Q4).
 - **FR-014**: Any session, the Client included, MUST be able to cancel a Task, which moves it to canceled and tells the Agent session by push (Q6, C1).
 - **FR-015**: A Message from any session that names a Task in input required MUST move the same Task back to working (Q26, C1).
-- **FR-043**: A Message that names a Task id MUST go to that existing Task, and agent-deck MUST NOT create a Task for it, even when it carries the "expects a result" hint. A Task in input required MUST move back to working (FR-015). A submitted or working Task MUST accept the Message with no state change. A Task in a terminal state MUST refuse it. A Task id that names no existing Task MUST fail without creating a Task. To start new work in the same Context, a Client MUST leave out the Task id, and FR-010 then applies (C12).
+- **FR-043**: A Message that names a Task id MUST go to that existing Task, and agent-deck MUST NOT create a Task for it, even when it carries the "expects a result" hint. A Task in input required MUST move back to working (FR-015). A submitted or working Task MUST accept the Message with no state change. A Task in a terminal state MUST refuse it. A Task id that names no existing Task MUST fail without creating a Task. The Message MUST join that Task's history (FR-041). A Message whose Context id differs from the named Task's Context MUST be refused, and a Message that names only a Task id MUST join that Task's Context, as A2A requires. To start new work in the same Context, a Client MUST leave out the Task id, and FR-010 then applies (C12). [NEEDS CLARIFICATION: C20, is a Message that names a Task and sets an ETA or a Push target refused, or applied to that Task?] [NEEDS CLARIFICATION: C21, what does the Client get back when its Message names an existing Task?]
 - **FR-016**: When an Agent session is deleted, its open Tasks MUST move to failed with the reason `agent session deleted`. When it restarts, it MUST receive one Message listing its open Tasks (Q6).
 - **FR-017**: A timer MUST NOT change a Task state (Q6).
 
@@ -228,19 +236,19 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 
 - **FR-025**: A Client MUST be able to set an ETA in the agent-deck extension. When it passes, the Client session MUST receive one Message saying so, and the Task MUST be flagged overdue for Script clients (Q6).
 - **FR-026**: ETA reminders and push retries MUST run only in the Core daemon, one per profile behind its owner lock. The first push on a state change MUST run in the command that made the change (Q19).
-- **FR-027**: A Message that sets an ETA or registers a Push target MUST be refused when the profile has no running Core daemon, with an error that names `agent-deck daemon serve`. A Task with neither MUST work without the Core daemon (Q20; open: C18).
-- **FR-044**: `agent-deck message send` MUST refuse a Message that sets an ETA or registers a Push target when the Client leaves out the expects-result flag. The refusal MUST come before delivery, and its error MUST name the expects-result flag. agent-deck MUST NOT create a Task from an ETA or a Push target alone. A plain Message with the start-if-stopped flag MUST still start a stopped Agent session without creating a Task (C10; open: C19, phase 2 design). [NEEDS CLARIFICATION: C18, does this refusal also come before the Core daemon check of FR-027 and before a stopped Agent session is started?]
+- **FR-027**: A Message that sets an ETA or registers a Push target MUST be refused when the profile has no running Core daemon, with an error that names `agent-deck daemon serve`. A Task with neither MUST work without the Core daemon. This check MUST run only on a Message that passes the FR-044 input validation (Q20, C18).
+- **FR-044**: `agent-deck message send` MUST refuse a Message that sets an ETA or registers a Push target when the Client leaves out the expects-result flag. The refusal is input validation: its error MUST name the expects-result flag, and it MUST come before the FR-027 Core daemon check, before a stopped Agent session is started, before a Task is created and before delivery (C18). agent-deck MUST NOT create a Task from an ETA or a Push target alone. A plain Message with the start-if-stopped flag MUST still start a stopped Agent session without creating a Task (C10; open: C20; open: C19, phase 2 design).
 - **FR-028**: On start, the Core daemon MUST send every ETA reminder that came due while it was stopped and rerun every pending push (Q20).
 
 **Storage**
 
 - **FR-029**: agent-deck MUST store Tasks in its own state database: Task state, Context, Artifacts and Push targets, which are delivery and lifecycle facts only (Q10). The same database holds a Message record for every Message (FR-041).
-- **FR-041**: agent-deck MUST keep a Message record in its per-profile state database (`state.db`) for every Message, including a plain send with no Task, whether or not the optional `comms` ledger is on. The record MUST hold the Receipt of the latest delivery attempt, which is the Message's current Receipt. A Task MUST point to its Message. agent-deck MUST also write each Receipt to the ledger when the ledger is on (C6, C9). [NEEDS CLARIFICATION: C16, which Message does a Task point to when later Messages name it?] [NEEDS CLARIFICATION: C17, how long does agent-deck keep a Message record?]
+- **FR-041**: agent-deck MUST keep a Message record in its per-profile state database (`state.db`) for every Message, including a plain send with no Task, whether or not the optional `comms` ledger is on. The record MUST hold the Receipt of the latest delivery attempt, which is the Message's current Receipt. agent-deck MUST also write each Receipt to the ledger when the ledger is on (C6, C9). A Task MUST point to the Message that created it, and a later Message that names the Task MUST join the Task's history without changing that link. This link is agent-deck state; over A2A, the same facts MUST appear as `Message.taskId` and `Task.history` (C16). agent-deck MUST keep every Message record forever, plain sends included, with no time-based expiry. This rule MUST NOT change how long the `comms` ledger keeps its entries (C17).
 - **FR-030**: agent-deck MUST keep every Task forever, finished ones included, with its Artifacts and Push target records (Q23).
 
 **Discovery**
 
-- **FR-031**: A session's Agent Card MUST be built from the Role of the Adopted Agent that owns it: its name, its description, and exactly one skill built from the Role description. A session with no Adopted Agent MUST use its title and tool for all three. The Role format MUST NOT change. A session with no Native intake MUST publish none (Q13, C5). [NEEDS CLARIFICATION: C14, what does the card carry when the Role has no description?]
+- **FR-031**: A session's Agent Card MUST be built from the Role of the Adopted Agent that owns it: its name, its description, and exactly one skill built from the Role description. A session with no Adopted Agent MUST use its title and tool for all three. The Role format MUST NOT change. A session with no Native intake MUST publish none (Q13, C5). Publishing an Agent Card backed by a Role MUST require a `spec.description` that is not blank: when it is blank, publication MUST fail with an error that names `spec.description`, and agent-deck MUST NOT build a fallback from the session title and tool. Checking and running a Role MUST keep `spec.description` optional (C14).
 - **FR-032**: Phase 1 MUST offer `agent-deck session card <id> --json`, printing one A2A-shaped Agent Card, and `agent-deck session cards --json`, listing every session that publishes one (Q14).
 
 **Phase 2: A2A server**
@@ -254,12 +262,12 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 
 ### Key entities
 
-- **Message**: one unit of communication between sessions. Carries text up to 64 KB, an optional Task id, an optional Context id, an optional start-if-stopped flag (open: C15), and the agent-deck extension (the "expects a result" hint, an optional ETA). Every Message has a record in the state database, with or without a Task.
-- **Task**: work one Agent session owns for one Client. Has an id, a Task state, a Context id, the Message it belongs to (open: C16), Artifacts, Push targets, an optional ETA and an overdue flag. Never deleted.
+- **Message**: one unit of communication between sessions. Carries text up to 64 KB, an optional Task id, an optional Context id, an optional start-if-stopped flag (open: C15, phase 2 design), and the agent-deck extension (the "expects a result" hint, an optional ETA). Every Message has a record in the state database, with or without a Task. Never deleted.
+- **Task**: work one Agent session owns for one Client. Has an id, a Task state, a Context id, the Message that created it, a history of the Messages that name it, Artifacts, Push targets, an optional ETA and an overdue flag. Never deleted.
 - **Artifact**: the result of a Task. Inline text and data up to 64 KB per Task, plus file links.
 - **Context**: an id issued by agent-deck that groups related Tasks and Messages.
 - **Push target**: a command (phase 1) or URL on this machine or the Tailnet (phase 2) a Script client registers on a Task, with its delivery attempts and an abandoned flag.
-- **Agent Card**: the A2A-shaped description of an Agent session, built from a Role or from the session's title and tool, with exactly one skill.
+- **Agent Card**: the A2A-shaped description of an Agent session, built from a Role or, when there is no Role, from the session's title and tool, with exactly one skill. A Role with a blank `spec.description` gets no card.
 - **Receipt**: the existing evidence of how far one Message got, including the failed outcome. The Message record in the state database holds the latest attempt's Receipt, and the `comms` ledger also gets each Receipt when that is on.
 
 ## Success criteria *(mandatory)*
