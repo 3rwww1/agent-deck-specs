@@ -39,7 +39,7 @@ Working notes, moved into the spec once the session ends.
 | C6 | Each Message's Receipt level is kept in the state database next to its Task, whether or not the optional `comms` ledger is on. When the ledger is on, the Receipt is also written there. Amends Q10. | settled, amended by C9 |
 | C7 | The Q25 history line is a new event on agent-deck's existing event stream, keyed by the started session, so `agent-deck events follow --session <id>` shows it. No new history table. Amends Q25. | settled |
 | C8 | pi is out of scope for phase 1. A Message to a pi session is refused as unsupported until pi has an adapter, like the tools Q8 lists without native intake, and the bundled pi extension does not change. Amends Q8 by dropping the pi extension socket it names. | settled |
-| C9 | Every Message gets a Message record in agent-deck's existing per-profile state database (`state.db`), plain sends with no Task included. The record holds the Receipt of the latest delivery attempt, and that attempt sets the Message's current delivery status. A Task, which exists only when the Client opts in (C4), points to its Message. When the optional `comms` ledger is on, Receipts are still written there too. Amends Q10 and C6. | settled |
+| C9 | Every Message gets a Message record in agent-deck's existing per-profile state database (`state.db`), plain sends with no Task included. The record holds the Receipt of the latest delivery attempt, which is the Message's current Receipt. A Task, which exists only when the Client opts in (C4), points to its Message. When the optional `comms` ledger is on, Receipts are still written there too. Amends Q10 and C6. | settled |
 | C10 | `agent-deck message send` refuses a Message that sets an ETA or registers a Push target when the Client leaves out the expects-result flag. The refusal comes before delivery, and its error names the expects-result flag. Neither option creates a Task on its own. A plain Message with the start-if-stopped flag still starts a stopped Agent session and creates no Task. Narrows C4. | settled |
 
 ## Open questions
@@ -48,11 +48,20 @@ These block planning until they are answered.
 
 | # | Question | Marked on |
 |---|---|---|
-| C11 | When is a phase 2 URL Push target address checked? | FR-040, URL Push target edge case |
 | C12 | How does a Message that names a Task combine with the expects-result hint, and what happens when the named Task is not waiting on input? | FR-010, FR-015 |
 | C13 | Does a stopped Client's restart listing include Tasks that only moved to working? | FR-039, stopped Client edge case |
 | C14 | What does an Agent Card carry when its Role has no description? | FR-031 |
 | C15 | How does a Message carry the start-if-stopped flag? | Message entity, agent-deck extension in `CONTEXT.md` |
+| C16 | Which Message does a Task point to when later Messages name it? | FR-041, Task entity |
+| C17 | How long does agent-deck keep a Message record? | FR-041 |
+
+### Phase 2 questions
+
+These stay open until phase 2 design and do not block phase 1 planning. URL Push targets stay out of phase 1, and the C3 boundary stands: this machine or the Tailnet ranges only.
+
+| # | Question | Marked on |
+|---|---|---|
+| C11 | How and when does agent-deck check a URL Push target address against the C3 boundary? | FR-040, URL Push target edge case |
 
 ## Later topics
 

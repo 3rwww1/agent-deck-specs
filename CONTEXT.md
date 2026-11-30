@@ -74,7 +74,7 @@ _Avoid_: paste, send-keys, injection
 ### Delivery evidence
 
 **Receipt**:
-The evidence a Client holds about how far one Message got, which only ever strengthens: durable, attempted, transport accepted, context observed, application acknowledged. Existing agent-deck term from the `comms` ledger, unrelated to Task state. This feature also keeps the latest attempt's Receipt in each Message's record in agent-deck's state database, whether or not the `comms` ledger is on.
+The evidence a Client holds about how far one Message got, which only ever strengthens within one delivery attempt: durable, attempted, transport accepted, context observed, application acknowledged. Existing agent-deck term from the `comms` ledger, unrelated to Task state. This feature also keeps the latest attempt's Receipt in each Message's record in agent-deck's state database, whether or not the `comms` ledger is on.
 _Avoid_: `ack`, delivery status
 
 **Completion sentinel**:

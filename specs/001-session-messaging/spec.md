@@ -19,7 +19,7 @@ Terms in capitals (Message, Task, Artifact, Context, Task state, Client, Client 
 - Q: Which addresses may a phase 2 URL Push target use? → A: The same addresses as the server bind rule of Q18: this machine or the Tailnet ranges only. Every other address is refused when the Push target is registered (C3).
 - Q: When does `agent-deck message send` create a Task? → A: Only when the Client passes an expects-result flag, which sets the "expects a result" hint. Without the flag, no Task is created and the Client gets a direct Message back (C4).
 - Q: Where do an Agent Card's skills come from? → A: Phase 1 publishes one skill per Agent Card, built from the Role description, or from the session title and tool when there is no Role. The Role format does not change (C5).
-- Q: Where does a Message's Receipt live? → A: In a Message record in the state database, kept for every Message, plain sends with no Task included. The record holds the Receipt of the latest delivery attempt, which sets the Message's current delivery status, and a Task points to its Message. When the optional `comms` ledger is on, each Receipt is also written there (C6, C9).
+- Q: Where does a Message's Receipt live? → A: In a Message record in the state database, kept for every Message, plain sends with no Task included. The record holds the Receipt of the latest delivery attempt, which is the Message's current Receipt, and a Task points to its Message. When the optional `comms` ledger is on, each Receipt is also written there (C6, C9).
 - Q: Where is a start caused by a Message written? → A: As a new event on agent-deck's existing event stream, keyed by the started session, so `agent-deck events follow --session <id>` shows it. No new history table (C7).
 - Q: How does a Message reach a pi session in phase 1? → A: It does not. pi is out of scope for phase 1: a Message to a pi session is refused as unsupported until pi has an adapter, and the bundled pi extension does not change (C8).
 - Q: What happens to an ETA or Push target on a Message sent without the expects-result flag? → A: `agent-deck message send` refuses the Message before delivery, with an error that names the expects-result flag. Neither option creates a Task on its own. A plain Message with the start-if-stopped flag still starts a stopped Agent session and creates no Task (C10).
@@ -213,7 +213,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **FR-020**: agent-deck MUST push a plain Message to the Client session when its Task reaches a terminal or interrupted state, and never on working. FR-039 covers a stopped Client session (Q5, C2).
 - **FR-039**: When a Task changes while its Client session is stopped, the Task MUST keep the change and agent-deck MUST NOT start the Client session. On its next start, the Client session MUST receive one Message listing the Tasks that changed while it was stopped. A deleted Client session MUST receive nothing (C2). [NEEDS CLARIFICATION: C13, does the listing include Tasks that only moved to working?]
 - **FR-021**: A Script client MUST be able to register a Push target per Task. In phase 1 the target is a command; phase 2 adds URL targets (Q9).
-- **FR-040**: A phase 2 URL Push target MUST point at this machine or the Tailnet ranges, the same rule FR-038 sets for the server bind address. agent-deck MUST refuse any other address when the Push target is registered (C3). [NEEDS CLARIFICATION: C11, is the address checked at registration only or at every delivery?]
+- **FR-040**: A phase 2 URL Push target MUST point at this machine or the Tailnet ranges, the same rule FR-038 sets for the server bind address. agent-deck MUST refuse any other address when the Push target is registered (C3; open: C11, phase 2 design).
 - **FR-022**: agent-deck MUST run a Push target on every terminal or interrupted state with the Task id, the state and one delivery id, at least once, reusing the same delivery id on every retry (Q9).
 - **FR-023**: `task get` and `task wait` MUST be available to scripts, hooks and CI with no listener (Q5, Q9).
 - **FR-024**: The Core daemon MUST retry a failed Push target command after 30 seconds, then 1, 2, 4 and 8 minutes, then every 10 minutes, and give up 24 hours after the first try. A given-up push MUST show as abandoned in `agent-deck task get` and in the Core daemon log (Q21).
@@ -229,7 +229,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 **Storage**
 
 - **FR-029**: agent-deck MUST store Tasks in its own state database: Task state, Context, Artifacts and Push targets, which are delivery and lifecycle facts only (Q10). The same database holds a Message record for every Message (FR-041).
-- **FR-041**: agent-deck MUST keep a Message record in its per-profile state database (`state.db`) for every Message, including a plain send with no Task, whether or not the optional `comms` ledger is on. The record MUST hold the Receipt of the latest delivery attempt, and that attempt MUST set the Message's current delivery status. A Task MUST point to its Message. agent-deck MUST also write each Receipt to the ledger when the ledger is on (C6, C9).
+- **FR-041**: agent-deck MUST keep a Message record in its per-profile state database (`state.db`) for every Message, including a plain send with no Task, whether or not the optional `comms` ledger is on. The record MUST hold the Receipt of the latest delivery attempt, which is the Message's current Receipt. A Task MUST point to its Message. agent-deck MUST also write each Receipt to the ledger when the ledger is on (C6, C9). [NEEDS CLARIFICATION: C16, which Message does a Task point to when later Messages name it?] [NEEDS CLARIFICATION: C17, how long does agent-deck keep a Message record?]
 - **FR-030**: agent-deck MUST keep every Task forever, finished ones included, with its Artifacts and Push target records (Q23).
 
 **Discovery**
@@ -249,7 +249,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 ### Key entities
 
 - **Message**: one unit of communication between sessions. Carries text up to 64 KB, an optional Task id, an optional Context id, an optional start-if-stopped flag (open: C15), and the agent-deck extension (the "expects a result" hint, an optional ETA). Every Message has a record in the state database, with or without a Task.
-- **Task**: work one Agent session owns for one Client. Has an id, a Task state, a Context id, the Message it belongs to, Artifacts, Push targets, an optional ETA and an overdue flag. Never deleted.
+- **Task**: work one Agent session owns for one Client. Has an id, a Task state, a Context id, the Message it belongs to (open: C16), Artifacts, Push targets, an optional ETA and an overdue flag. Never deleted.
 - **Artifact**: the result of a Task. Inline text and data up to 64 KB per Task, plus file links.
 - **Context**: an id issued by agent-deck that groups related Tasks and Messages.
 - **Push target**: a command (phase 1) or URL on this machine or the Tailnet (phase 2) a Script client registers on a Task, with its delivery attempts and an abandoned flag.
