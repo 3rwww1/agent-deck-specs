@@ -18,6 +18,8 @@ Terms in capitals (Message, Task, Artifact, Context, Task state, Client, Client 
 - Q: What happens to a push when its Client session is stopped? → A: The Task keeps the result. When the stopped Client session next starts, it gets one Message listing the Tasks that changed while it was down. A push never starts the Client session, and a deleted Client session gets nothing (C2).
 - Q: Which addresses may a phase 2 URL Push target use? → A: The same addresses as the server bind rule of Q18: this machine or the Tailnet ranges only. Every other address is refused when the Push target is registered (C3).
 - Q: When does `agent-deck message send` create a Task? → A: Only when the Client passes an expects-result flag, which sets the "expects a result" hint. Without the flag, no Task is created and the Client gets a direct Message back (C4).
+- Q: Where do an Agent Card's skills come from? → A: Phase 1 publishes one skill per Agent Card, built from the Role description, or from the session title and tool when there is no Role. The Role format does not change (C5).
+- Q: Where does a Message's Receipt live? → A: In the state database next to its Task, whether or not the optional Receipt ledger is on. When the ledger is on, the Receipt is also written there (C6).
 
 ## User scenarios and testing *(mandatory)*
 
@@ -86,8 +88,8 @@ A Client lists the sessions that publish an Agent Card and reads one card to see
 
 **Acceptance scenarios**:
 
-1. **Given** a session owned by an Adopted Agent, **When** a Client reads its Agent Card, **Then** the card carries the name, description and skills of that Adopted Agent's Role.
-2. **Given** a session with no Adopted Agent, **When** a Client reads its Agent Card, **Then** the card describes the session by its title and tool.
+1. **Given** a session owned by an Adopted Agent, **When** a Client reads its Agent Card, **Then** the card carries the name and description of that Adopted Agent's Role, and one skill built from the Role description.
+2. **Given** a session with no Adopted Agent, **When** a Client reads its Agent Card, **Then** the card describes the session by its title and tool, with one skill built from them.
 3. **Given** a shell session or a session whose tool has no Native intake, **When** a Client lists Agent Cards, **Then** that session is absent, and a Message to it is refused with no Task created.
 
 ---
@@ -160,6 +162,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **Client session deleted before its Task changes**: the Task keeps the result and nobody is told (C2).
 - **URL Push target outside this machine and the Tailnet ranges**: refused when it is registered (C3).
 - **Client leaves out the expects-result flag**: the Message is delivered, no Task is created, and the Client gets a direct Message back (C4).
+- **Receipt ledger off**: every Message still gets its Receipt, kept in the state database (C6).
 - **Push target command keeps failing**: the push is abandoned 24 hours after the first try (Q21).
 - **Core daemon down when a Task with an ETA or Push target is sent**: the Message is refused (Q20).
 
@@ -218,11 +221,12 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 **Storage**
 
 - **FR-029**: agent-deck MUST store Tasks in its own state database: Task state, Context, Artifacts and Push targets, which are delivery and lifecycle facts only (Q10).
+- **FR-041**: agent-deck MUST keep each Message's Receipt level in the state database next to its Task, whether or not the optional Receipt ledger is on, and MUST also write it to the ledger when the ledger is on (C6).
 - **FR-030**: agent-deck MUST keep every Task forever, finished ones included, with its Artifacts and Push target records (Q23).
 
 **Discovery**
 
-- **FR-031**: A session's Agent Card MUST be built from the Role of the Adopted Agent that owns it: name, description and skills. A session with no Adopted Agent MUST use its title and tool. A session with no Native intake MUST publish none (Q13).
+- **FR-031**: A session's Agent Card MUST be built from the Role of the Adopted Agent that owns it: its name, its description, and exactly one skill built from the Role description. A session with no Adopted Agent MUST use its title and tool for all three. The Role format MUST NOT change. A session with no Native intake MUST publish none (Q13, C5).
 - **FR-032**: Phase 1 MUST offer `agent-deck session card <id> --json`, printing one A2A-shaped Agent Card, and `agent-deck session cards --json`, listing every session that publishes one (Q14).
 
 **Phase 2: A2A server**
@@ -241,8 +245,8 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **Artifact**: the result of a Task. Inline text and data up to 64 KB per Task, plus file links.
 - **Context**: an id issued by agent-deck that groups related Tasks and Messages.
 - **Push target**: a command (phase 1) or URL on this machine or the Tailnet (phase 2) a Script client registers on a Task, with its delivery attempts and an abandoned flag.
-- **Agent Card**: the A2A-shaped description of an Agent session, built from a Role or from the session's title and tool.
-- **Receipt**: the existing evidence of how far one Message got, including the failed outcome.
+- **Agent Card**: the A2A-shaped description of an Agent session, built from a Role or from the session's title and tool, with exactly one skill.
+- **Receipt**: the existing evidence of how far one Message got, including the failed outcome. Kept next to the Task in the state database, and in the Receipt ledger when that is on.
 
 ## Success criteria *(mandatory)*
 
