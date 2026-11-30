@@ -187,7 +187,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **FR-006**: When a Native intake fails after hand-off, the Client MUST get a failed Receipt and no typed fallback (Q8).
 - **FR-007**: agent-deck MUST refuse incoming Message text over 64 KB, with a hint to write the content to a file and send its path (Q27).
 - **FR-008**: A Message with the start-if-stopped flag MUST start any stopped Agent session, whether stopped by hand or crashed, wait up to 60 seconds for its Native intake, then deliver. If the session does not come up, the Client MUST get a failed Receipt and the Task, if any, MUST move to failed with the reason `agent session did not start` (Q24, Q25, C4).
-- **FR-009**: Every start caused by a Message MUST be published as a new event on agent-deck's existing event stream, keyed by the target session and naming the sender and the Task, if any, so `agent-deck events follow --session <id>` shows it, and agent-deck MUST NOT add a history table for it. Without the start-if-stopped flag, a Message to a stopped session MUST be refused with the text `session stopped` only (Q25, C4, C7).
+- **FR-009**: Every start caused by a Message MUST be published as a new event on agent-deck's existing event stream, keyed by the target session and naming the sender and the Task, if any, so `agent-deck events follow --session <id>` shows it, and agent-deck MUST NOT add a history table for it. Without the start-if-stopped flag, a Message to a stopped Agent session MUST be refused with the text `session stopped` only (Q25, C4, C7).
 
 **Tasks and their states**
 

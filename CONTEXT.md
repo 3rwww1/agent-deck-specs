@@ -88,7 +88,7 @@ The time by which a Client expects a Task to reach a terminal Task state. Passin
 _Avoid_: deadline, timeout, expiry
 
 **agent-deck extension**:
-The one A2A extension, named by its URI, that carries what A2A lacks: the hint that a Message expects a result, and the ETA.
+The one A2A extension, named by its URI, that carries what A2A lacks: the hint that a Message expects a result, and the ETA (open: C15).
 _Avoid_: custom fields, metadata hack
 
 ### Where it runs
