@@ -48,7 +48,7 @@ The session that receives a Message and owns the resulting Task. Only a session 
 _Avoid_: receiver, worker, child
 
 **Agent Card**:
-The description a session publishes to say it can take Messages. It is built from the Role of the Adopted Agent that owns the session; a session with no Adopted Agent describes itself by its title and tool. A session whose Role has no description publishes none. A session whose tool has no Native intake, such as a shell, publishes none, and neither does a pi session in phase 1. A2A `AgentCard`.
+The description a session publishes to say it can take Messages. It is built from the Role of the Adopted Agent that owns the session; a session with no Adopted Agent describes itself by its title and tool. A session whose Role has a blank description publishes none. A session whose tool has no Native intake, such as a shell, publishes none, and neither does a pi session in phase 1. A2A `AgentCard`.
 _Avoid_: agent card (the preview panel of an Adopted Agent)
 
 **Adopted Agent**:
