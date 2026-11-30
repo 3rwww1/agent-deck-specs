@@ -21,7 +21,7 @@ Terms in capitals (Message, Task, Artifact, Context, Task state, Client, Client 
 - Q: Where do an Agent Card's skills come from? → A: Phase 1 publishes one skill per Agent Card, built from the Role description, or from the session title and tool when there is no Role. The Role format does not change (C5).
 - Q: Where does a Message's Receipt live? → A: In the state database next to its Task, whether or not the optional Receipt ledger is on. When the ledger is on, the Receipt is also written there (C6).
 - Q: Where is a start caused by a Message written? → A: As a new event on agent-deck's existing event stream, keyed by the started session, so `agent-deck events follow --session <id>` shows it. No new history table (C7).
-- Q: How does a Message reach a pi session in phase 1? → A: agent-deck stores the Message and signals pi through its extension socket. The bundled pi extension pulls the Message at the start of its next turn (C8).
+- Q: How does a Message reach a pi session in phase 1? → A: It does not. pi is out of scope for phase 1: a Message to a pi session is refused as unsupported until pi has an adapter, and the bundled pi extension does not change (C8).
 
 ## User scenarios and testing *(mandatory)*
 
@@ -156,8 +156,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **Message over 64 KB**: refused with a hint to write the content to a file and send its path (Q27).
 - **Artifact over the per-Task cap**: refused with an error telling the Agent session to write a file and link it (Q11).
 - **Unknown Context id**: a Message naming a Context id agent-deck never issued is refused (Q12).
-- **Tool with no Native intake** (Gemini, Copilot, Cursor, Crush): the Message is refused until the tool gets an adapter (Q8).
-- **pi session between turns**: the Message waits in agent-deck until the pi extension pulls it at the start of the next turn (C8).
+- **Tool with no Native intake** (Gemini, Copilot, Cursor, Crush, and pi in phase 1): the Message is refused until the tool gets an adapter (Q8, C8).
 - **Native intake fails after hand-off**: the Client gets a failed Receipt and nothing is typed into the pane as a fallback (Q8).
 - **Two terminal reports race**: the first one wins and later ones change nothing (Q4).
 - **A session other than the Agent session reports on a Task**: the change is accepted like the Agent session's own, and a terminal state still wins only if it comes first (C1).
@@ -181,8 +180,8 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 
 **Delivery**
 
-- **FR-004**: agent-deck MUST deliver a Message to an Agent session only through its tool's Native intake: the Claude socket, the opencode 2+ queue, `codex queue`, or the pi extension. Nothing is ever typed into a pane (Q8).
-- **FR-042**: For a pi session, agent-deck MUST store the Message and signal pi through its extension socket, and the bundled pi extension MUST pull the Message at the start of its next turn. The socket signal MUST NOT carry the Message itself (C8).
+- **FR-004**: agent-deck MUST deliver a Message to an Agent session only through its tool's Native intake: the Claude socket, the opencode 2+ queue or `codex queue`. Nothing is ever typed into a pane (Q8, C8).
+- **FR-042**: Phase 1 MUST refuse a Message to a pi session as unsupported, without creating a Task, and MUST NOT change the bundled pi extension (C8).
 - **FR-005**: agent-deck MUST refuse a Message to a model tool with no Native intake, and to a shell session, without creating a Task (Q8).
 - **FR-006**: When a Native intake fails after hand-off, the Client MUST get a failed Receipt and no typed fallback (Q8).
 - **FR-007**: agent-deck MUST refuse incoming Message text over 64 KB, with a hint to write the content to a file and send its path (Q27).
@@ -268,7 +267,6 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 
 - **Decisions marked "proposed, open to correction"** in `decisions.md` hold as written until a later decision changes them: the command names (Q22), the first push running in the changing command (Q19), the catch-up on Core daemon start (Q20), the 64 KB Artifact cap (Q11), the gRPC transport and token metadata (Q16), the per-session base addresses (Q17), the Tailnet address ranges `100.64.0.0/10` and `fd7a:115c:a1e0::/48` (Q18), and the 60-second start wait (Q24).
 - **The conformance kit accepts a base address with a path.** A spike checks this; if it fails, CI gives the test session its own port (Q17).
-- **The bundled pi extension changes** so it pulls stored Messages at the start of each turn (C8).
 - **Existing agent-deck parts are reused**: the Claude socket transport, the Receipt evidence, the Completion sentinel, Adopted Agents and Roles, the `agent-deck web` server and its Assistant tokens, the Core daemon and its owner lock.
 - **Work facts stay outside agent-deck.** Whoever drives the work keeps them and learns of changes through the push (Q10).
 
@@ -277,7 +275,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - Messaging between hosts by gossip or peer to peer over a Tailnet.
 - Revisiting who decides that a Message becomes a Task (Q3).
 - Deprecating the Completion sentinel fallback (Q4).
-- Native intake adapters for Gemini, Copilot, Cursor and Crush (Q8).
+- Native intake adapters for Gemini, Copilot, Cursor and Crush (Q8), and for pi (C8).
 - A work tracker keeping a copy of Task facts (Q10).
 - Retiring the typing path of `agent-deck session send` (Q22).
 - Discovery of other hosts' servers (Q18).
