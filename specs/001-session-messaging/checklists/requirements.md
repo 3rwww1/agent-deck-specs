@@ -34,5 +34,5 @@
 ## Notes
 
 - **Command names, tool intakes and the A2A bindings appear in the requirements on purpose.** agent-deck is a command-line tool and A2A is a wire protocol, so these are the user-facing contract that `decisions.md` settled, not implementation choices. Languages, libraries and code structure stay out.
-- **Seven [NEEDS CLARIFICATION] markers for six open questions**: C9-C14 in `decisions.md` mark FR-010, FR-015, FR-027, FR-031, FR-039, FR-040 and FR-041. Q1-Q27 and C1-C8 settled every other choice. Decisions marked "proposed, open to correction" are listed under Assumptions.
+- **Seven [NEEDS CLARIFICATION] markers for six open questions**: C9-C14 in `decisions.md` mark FR-010, FR-015, FR-027, FR-031, FR-039, FR-040 and FR-041. Six more lines point at them as `(open: Cn)`. Q1-Q27 and C1-C8 settled every other choice. Decisions marked "proposed, open to correction" are listed under Assumptions.
 - **One open dependency**: the Q17 spike on whether the conformance kit accepts a base address with a path.

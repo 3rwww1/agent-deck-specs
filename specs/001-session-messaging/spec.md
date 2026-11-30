@@ -76,7 +76,7 @@ A deterministic process asks for work. A service registers a Push target so it h
 2. **Given** a Push target command that fails, **When** the Core daemon retries it, **Then** the retries follow the schedule in FR-024, and after 24 hours the push shows as abandoned on the Task and in the Core daemon log.
 3. **Given** a repeated delivery, **When** the receiver sees a delivery id it already handled, **Then** the receiver can drop it, because agent-deck sends the same delivery id on every retry.
 4. **Given** a script with no listener, **When** it runs the wait command on a Task, **Then** the command returns once the Task reaches a terminal or interrupted state.
-5. **Given** a profile with no running Core daemon, **When** a Client sends a Message that registers a Push target or sets an ETA, **Then** the Message is refused with an error that names `agent-deck daemon serve`.
+5. **Given** a profile with no running Core daemon, **When** a Client sends a Message that registers a Push target or sets an ETA, **Then** the Message is refused with an error that names `agent-deck daemon serve` (open: C10).
 
 ---
 
@@ -167,7 +167,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **Client leaves out the expects-result flag**: the Message is delivered, no Task is created, and the Client gets a direct Message back (C4).
 - **`comms` ledger off**: every Message still gets its Receipt, kept in the state database (C6; open: C9).
 - **Push target command keeps failing**: the push is abandoned 24 hours after the first try (Q21).
-- **Core daemon down when a Task with an ETA or Push target is sent**: the Message is refused (Q20; open: C10).
+- **Core daemon down when a Message that sets an ETA or registers a Push target is sent**: the Message is refused (Q20; open: C10).
 
 ## Requirements *(mandatory)*
 
@@ -244,7 +244,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 
 ### Key entities
 
-- **Message**: one unit of communication between sessions. Carries text up to 64 KB, an optional Task id, an optional Context id, and the agent-deck extension (the "expects a result" hint, an optional ETA, the start-if-stopped flag).
+- **Message**: one unit of communication between sessions. Carries text up to 64 KB, an optional Task id, an optional Context id, an optional start-if-stopped flag, and the agent-deck extension (the "expects a result" hint, an optional ETA).
 - **Task**: work one Agent session owns for one Client. Has an id, a Task state, a Context id, Artifacts, Push targets, an optional ETA and an overdue flag. Never deleted.
 - **Artifact**: the result of a Task. Inline text and data up to 64 KB per Task, plus file links.
 - **Context**: an id issued by agent-deck that groups related Tasks and Messages.
@@ -259,7 +259,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **SC-001**: Zero Messages are delivered by typing into a pane, across every supported tool.
 - **SC-002**: For every Task that reaches a terminal or interrupted state, its running Client session receives exactly one push Message for that state, and none for working. A stopped Client session receives one listing Message on its next start instead.
 - **SC-003**: A Push target receives every terminal or interrupted state at least once, unless abandoned after 24 hours of failed retries.
-- **SC-004**: A stopped Agent session either takes the Message within 60 seconds or the Client gets a failed Receipt.
+- **SC-004**: A Message with the start-if-stopped flag reaches a stopped Agent session within 60 seconds, or the Client gets a failed Receipt.
 - **SC-005**: Every Task created is still readable, with its Artifacts, after any number of restarts.
 - **SC-006**: The A2A conformance kit passes every required test on all three bindings.
 - **SC-007**: Every A2A call without a valid Assistant token is refused, including calls from the same machine.

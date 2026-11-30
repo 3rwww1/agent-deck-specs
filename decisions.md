@@ -44,13 +44,13 @@ Working notes, moved into the spec once the session ends.
 
 These block planning until they are answered.
 
-| # | Question | Requirement |
+| # | Question | Marked on |
 |---|---|---|
-| C9 | Where does the Receipt of a Message with no Task live? | FR-041 |
-| C10 | What happens to an ETA or Push target on a Message sent without the expects-result flag? | FR-027 |
-| C11 | When is a phase 2 URL Push target address checked? | FR-040 |
+| C9 | Where does the Receipt of a Message with no Task live? | FR-041, `comms` ledger edge case, Receipt entity |
+| C10 | What happens to an ETA or Push target on a Message sent without the expects-result flag? | FR-027, user story 3 scenario 5, Core daemon edge case |
+| C11 | When is a phase 2 URL Push target address checked? | FR-040, URL Push target edge case |
 | C12 | How does a Message that names a Task combine with the expects-result hint, and what happens when the named Task is not waiting on input? | FR-010, FR-015 |
-| C13 | Does a stopped Client's restart listing include Tasks that only moved to working? | FR-039 |
+| C13 | Does a stopped Client's restart listing include Tasks that only moved to working? | FR-039, stopped Client edge case |
 | C14 | What does an Agent Card carry when its Role has no description? | FR-031 |
 
 ## Later topics
