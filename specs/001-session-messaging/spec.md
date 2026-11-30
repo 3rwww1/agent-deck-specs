@@ -179,7 +179,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **Client session stopped when its Task changes**: no push starts it; on its next start it gets one Message listing every Task that reached a terminal or interrupted state meanwhile, and none that only moved to working (C2, C13).
 - **Client session deleted before its Task changes**: the Task keeps the result and nobody is told (C2).
 - **URL Push target outside this machine and the Tailnet ranges**: refused when it is registered (C3; open: C11).
-- **Client leaves out the expects-result flag**: the Message is delivered, no Task is created, and the Client gets a direct Message back (C4), unless it sets an ETA or registers a Push target, which is refused (C10, C20), or names a Task and sets neither, which gets that Task back (C12, C21).
+- **Client leaves out the expects-result flag**: the Message is delivered, no Task is created, and the Client gets a direct Message back (C4), unless it sets an ETA or registers a Push target, which is refused (C10, C20), or names a Task that accepts it and sets neither, which gets that Task back (C12, C21).
 - **ETA or Push target without the expects-result flag, no Task named**: `agent-deck message send` refuses the Message at input validation, with an error that names the flag. No Core daemon check runs, no session starts, and no Task is created (C10, C18).
 - **Message names a Task in a terminal state**: refused (C12).
 - **Message names a Task id that does not exist**: the send fails and no Task is created (C12).
