@@ -19,7 +19,7 @@ Terms in capitals (Message, Task, Artifact, Context, Task state, Client, Client 
 - Q: Which addresses may a phase 2 URL Push target use? → A: The same addresses as the server bind rule of Q18: this machine or the Tailnet ranges only. Every other address is refused when the Push target is registered (C3).
 - Q: When does `agent-deck message send` create a Task? → A: Only when the Client passes an expects-result flag, which sets the "expects a result" hint. Without the flag, no Task is created and the Client gets a direct Message back (C4).
 - Q: Where do an Agent Card's skills come from? → A: Phase 1 publishes one skill per Agent Card, built from the Role description, or from the session title and tool when there is no Role. The Role format does not change (C5).
-- Q: Where does a Message's Receipt live? → A: In the state database next to its Task, whether or not the optional `comms` ledger is on. When the ledger is on, the Receipt is also written there (C6).
+- Q: Where does a Message's Receipt live? → A: In a Message record in the state database, kept for every Message, plain sends with no Task included. The record holds the Receipt of the latest delivery attempt, which sets the Message's current delivery status, and a Task points to its Message. When the optional `comms` ledger is on, each Receipt is also written there (C6, C9).
 - Q: Where is a start caused by a Message written? → A: As a new event on agent-deck's existing event stream, keyed by the started session, so `agent-deck events follow --session <id>` shows it. No new history table (C7).
 - Q: How does a Message reach a pi session in phase 1? → A: It does not. pi is out of scope for phase 1: a Message to a pi session is refused as unsupported until pi has an adapter, and the bundled pi extension does not change (C8).
 
@@ -165,7 +165,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **Client session deleted before its Task changes**: the Task keeps the result and nobody is told (C2).
 - **URL Push target outside this machine and the Tailnet ranges**: refused when it is registered (C3; open: C11).
 - **Client leaves out the expects-result flag**: the Message is delivered, no Task is created, and the Client gets a direct Message back (C4).
-- **`comms` ledger off**: every Message still gets its Receipt, kept in the state database (C6; open: C9).
+- **`comms` ledger off**: every Message still gets its Receipt, kept in its Message record in the state database (C6, C9).
 - **Push target command keeps failing**: the push is abandoned 24 hours after the first try (Q21).
 - **Core daemon down when a Message that sets an ETA or registers a Push target is sent**: the Message is refused (Q20; open: C10).
 
@@ -224,8 +224,8 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 
 **Storage**
 
-- **FR-029**: agent-deck MUST store Tasks in its own state database: Task state, Context, Artifacts and Push targets, which are delivery and lifecycle facts only (Q10).
-- **FR-041**: agent-deck MUST keep each Message's Receipt level in the state database next to its Task, whether or not the optional `comms` ledger is on, and MUST also write it to the ledger when the ledger is on (C6). [NEEDS CLARIFICATION: C9, where does the Receipt of a Message with no Task live?]
+- **FR-029**: agent-deck MUST store Tasks in its own state database: Task state, Context, Artifacts and Push targets, which are delivery and lifecycle facts only (Q10). The same database holds a Message record for every Message (FR-041).
+- **FR-041**: agent-deck MUST keep a Message record in its per-profile state database (`state.db`) for every Message, including a plain send with no Task, whether or not the optional `comms` ledger is on. The record MUST hold the Receipt of the latest delivery attempt, and that attempt MUST set the Message's current delivery status. A Task MUST point to its Message. agent-deck MUST also write each Receipt to the ledger when the ledger is on (C6, C9).
 - **FR-030**: agent-deck MUST keep every Task forever, finished ones included, with its Artifacts and Push target records (Q23).
 
 **Discovery**
@@ -244,13 +244,13 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 
 ### Key entities
 
-- **Message**: one unit of communication between sessions. Carries text up to 64 KB, an optional Task id, an optional Context id, an optional start-if-stopped flag (open: C15), and the agent-deck extension (the "expects a result" hint, an optional ETA).
-- **Task**: work one Agent session owns for one Client. Has an id, a Task state, a Context id, Artifacts, Push targets, an optional ETA and an overdue flag. Never deleted.
+- **Message**: one unit of communication between sessions. Carries text up to 64 KB, an optional Task id, an optional Context id, an optional start-if-stopped flag (open: C15), and the agent-deck extension (the "expects a result" hint, an optional ETA). Every Message has a record in the state database, with or without a Task.
+- **Task**: work one Agent session owns for one Client. Has an id, a Task state, a Context id, the Message it belongs to, Artifacts, Push targets, an optional ETA and an overdue flag. Never deleted.
 - **Artifact**: the result of a Task. Inline text and data up to 64 KB per Task, plus file links.
 - **Context**: an id issued by agent-deck that groups related Tasks and Messages.
 - **Push target**: a command (phase 1) or URL on this machine or the Tailnet (phase 2) a Script client registers on a Task, with its delivery attempts and an abandoned flag.
 - **Agent Card**: the A2A-shaped description of an Agent session, built from a Role or from the session's title and tool, with exactly one skill.
-- **Receipt**: the existing evidence of how far one Message got, including the failed outcome. Kept next to the Task in the state database, and in the `comms` ledger when that is on (open: C9).
+- **Receipt**: the existing evidence of how far one Message got, including the failed outcome. The Message record in the state database holds the latest attempt's Receipt, and the `comms` ledger also gets each Receipt when that is on.
 
 ## Success criteria *(mandatory)*
 
