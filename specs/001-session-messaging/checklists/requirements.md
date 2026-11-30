@@ -15,8 +15,8 @@
 
 ## Requirement completeness
 
-- [x] No [NEEDS CLARIFICATION] markers remain
-- [x] Requirements are testable and unambiguous
+- [ ] No [NEEDS CLARIFICATION] markers remain
+- [ ] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios are defined
@@ -34,5 +34,5 @@
 ## Notes
 
 - **Command names, tool intakes and the A2A bindings appear in the requirements on purpose.** agent-deck is a command-line tool and A2A is a wire protocol, so these are the user-facing contract that `decisions.md` settled, not implementation choices. Languages, libraries and code structure stay out.
-- **No [NEEDS CLARIFICATION] markers**: Q1-Q27 and C1-C8 settled the choices they cover. Three questions, on FR-027, FR-040 and FR-041, are still open. Decisions marked "proposed, open to correction" are listed under Assumptions.
+- **Six [NEEDS CLARIFICATION] markers**: open questions C9-C14 in `decisions.md` mark FR-010, FR-015, FR-027, FR-031, FR-039, FR-040 and FR-041. Q1-Q27 and C1-C8 settled every other choice. Decisions marked "proposed, open to correction" are listed under Assumptions.
 - **One open dependency**: the Q17 spike on whether the conformance kit accepts a base address with a path.
