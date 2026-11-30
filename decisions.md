@@ -31,6 +31,9 @@ Working notes, moved into the spec once the session ends.
 | Q25 | A Message with the start-if-stopped flag may start any stopped Agent session, whether stopped by hand or crashed. The flag records intent only, because any session of the same user can already run `agent-deck session start`. Every such start is written to the target session's history, with a line such as "started by a Message from session reviewer-1, Task t_03" naming the sender. Without the flag, the refusal text is only "session stopped" with no hint about the flag. | settled |
 | Q26 | A Client answers an Agent session's question with a new Message that names the Task id. The same Task moves from `INPUT_REQUIRED` back to `WORKING`, as in A2A, so a later A2A server needs no translation. | settled |
 | Q27 | Incoming Message text is capped at 64 KB, the same cap Q11 set for Artifacts. An oversize Message is refused with a hint to write the content to a file and send its path. | settled |
+| C1 | Any session may change any Task. agent-deck checks neither which session moves a Task's state nor which session cancels it; terminal states stay final under Q4. The option to limit changes to the Agent session, and cancel to the Client, was declined. | settled |
+| C2 | A push to a stopped Client session never starts it. The Task keeps the result, and on its next start the Client session gets one Message listing the Tasks that changed while it was down. A deleted Client session gets nothing. | settled |
+| C3 | A phase 2 URL Push target follows the Q18 server bind rule: this machine or the Tailnet ranges only. Every other address is refused when the Push target is registered. | settled |
 
 ## Later topics
 

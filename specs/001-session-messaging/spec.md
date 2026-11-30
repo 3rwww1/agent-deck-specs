@@ -10,6 +10,14 @@
 
 Terms in capitals (Message, Task, Artifact, Context, Task state, Client, Client session, Script client, Push target, Agent session, Agent Card, Adopted Agent, Role, Assistant token, Tailnet, Native intake, Receipt, Completion sentinel, ETA, agent-deck extension, Core daemon) are defined in [`CONTEXT.md`](../../CONTEXT.md). Each requirement cites the decision in [`decisions.md`](../../decisions.md) it comes from.
 
+## Clarifications
+
+### Session 2026-11-30
+
+- Q: Who may change a Task's state? → A: Any session may change any Task. agent-deck checks neither which session moves a Task to working, input required, completed or failed, nor which session cancels it (C1).
+- Q: What happens to a push when its Client session is stopped? → A: The Task keeps the result. When the stopped Client session next starts, it gets one Message listing the Tasks that changed while it was down. A push never starts the Client session, and a deleted Client session gets nothing (C2).
+- Q: Which addresses may a phase 2 URL Push target use? → A: The same addresses as the server bind rule of Q18: this machine or the Tailnet ranges only. Every other address is refused when the Push target is registered (C3).
+
 ## User scenarios and testing *(mandatory)*
 
 Phase 1 covers user stories 1 to 5 inside one profile on one host. Phase 2 covers user stories 6 and 7.
@@ -100,6 +108,7 @@ A Client can set an ETA, cancel a Task, and send to a stopped session. Session r
 6. **Given** a stopped Agent session that does not come up within 60 seconds, **When** the wait ends, **Then** the Client gets a failed Receipt and the Task moves to failed with the reason `agent session did not start`.
 7. **Given** a stopped Agent session, **When** a Message without the start-if-stopped flag arrives, **Then** it is refused with the text `session stopped` only.
 8. **Given** a Core daemon that was stopped while it held pending reminders or pushes, **When** it starts again, **Then** it sends every ETA reminder that came due and reruns every pending push.
+9. **Given** a stopped Client session whose Tasks complete, **When** it next starts, **Then** it receives one Message listing those Tasks, and no push started it earlier.
 
 ---
 
@@ -144,6 +153,10 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **Tool with no Native intake** (Gemini, Copilot, Cursor, Crush): the Message is refused until the tool gets an adapter (Q8).
 - **Native intake fails after hand-off**: the Client gets a failed Receipt and nothing is typed into the pane as a fallback (Q8).
 - **Two terminal reports race**: the first one wins and later ones change nothing (Q4).
+- **A session other than the Agent session reports on a Task**: the change is accepted like the Agent session's own, and a terminal state still wins only if it comes first (C1).
+- **Client session stopped when its Task changes**: no push starts it; on its next start it gets one Message listing every Task that changed meanwhile (C2).
+- **Client session deleted before its Task changes**: the Task keeps the result and nobody is told (C2).
+- **URL Push target outside this machine and the Tailnet ranges**: refused when it is registered (C3).
 - **Push target command keeps failing**: the push is abandoned 24 hours after the first try (Q21).
 - **Core daemon down when a Task with an ETA or Push target is sent**: the Message is refused (Q20).
 
@@ -169,10 +182,10 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 **Tasks and their states**
 
 - **FR-010**: A Message that carries the "expects a result" hint in the agent-deck extension MUST become a Task in the submitted state, returned at once. A Message without the hint MUST get a direct Message back (Q3).
-- **FR-011**: The Agent session MUST be able to move its Task to working, input required, completed or failed with the Task command (Q4).
+- **FR-011**: Any session, the Agent session included, MUST be able to move a Task to working, input required, completed or failed with the Task command. agent-deck MUST NOT check which session calls (Q4, C1).
 - **FR-012**: A Completion sentinel carrying a Task id MUST move that Task to the reported terminal state, for sessions that cannot run commands (Q4).
 - **FR-013**: Terminal Task states MUST be final: the first terminal report wins (Q4).
-- **FR-014**: A Client MUST be able to cancel a Task, which moves it to canceled and tells the Agent session by push (Q6).
+- **FR-014**: Any session, the Client included, MUST be able to cancel a Task, which moves it to canceled and tells the Agent session by push (Q6, C1).
 - **FR-015**: A Message from the Client that names a Task in input required MUST move the same Task back to working (Q26).
 - **FR-016**: When an Agent session is deleted, its open Tasks MUST move to failed with the reason `agent session deleted`. When it restarts, it MUST receive one Message listing its open Tasks (Q6).
 - **FR-017**: A timer MUST NOT change a Task state (Q6).
@@ -184,8 +197,10 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 
 **Learning of Task changes**
 
-- **FR-020**: agent-deck MUST push a plain Message to the Client session when its Task reaches a terminal or interrupted state, and never on working (Q5).
+- **FR-020**: agent-deck MUST push a plain Message to the Client session when its Task reaches a terminal or interrupted state, and never on working. FR-039 covers a stopped Client session (Q5).
+- **FR-039**: When a Task changes while its Client session is stopped, the Task MUST keep the change and agent-deck MUST NOT start the Client session. On its next start, the Client session MUST receive one Message listing the Tasks that changed while it was stopped. A deleted Client session MUST receive nothing (C2).
 - **FR-021**: A Script client MUST be able to register a Push target per Task. In phase 1 the target is a command; phase 2 adds URL targets (Q9).
+- **FR-040**: A phase 2 URL Push target MUST point at this machine or the Tailnet ranges, the same rule FR-038 sets for the server bind address. agent-deck MUST refuse any other address when the Push target is registered (C3).
 - **FR-022**: agent-deck MUST run a Push target on every terminal or interrupted state with the Task id, the state and one delivery id, at least once, reusing the same delivery id on every retry (Q9).
 - **FR-023**: `task get` and `task wait` MUST be available to scripts, hooks and CI with no listener (Q5, Q9).
 - **FR-024**: The Core daemon MUST retry a failed Push target command after 30 seconds, then 1, 2, 4 and 8 minutes, then every 10 minutes, and give up 24 hours after the first try. A given-up push MUST show as abandoned in `agent-deck task get` and in the Core daemon log (Q21).
@@ -222,7 +237,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **Task**: work one Agent session owns for one Client. Has an id, a Task state, a Context id, Artifacts, Push targets, an optional ETA and an overdue flag. Never deleted.
 - **Artifact**: the result of a Task. Inline text and data up to 64 KB per Task, plus file links.
 - **Context**: an id issued by agent-deck that groups related Tasks and Messages.
-- **Push target**: a command (phase 1) or URL (phase 2) a Script client registers on a Task, with its delivery attempts and an abandoned flag.
+- **Push target**: a command (phase 1) or URL on this machine or the Tailnet (phase 2) a Script client registers on a Task, with its delivery attempts and an abandoned flag.
 - **Agent Card**: the A2A-shaped description of an Agent session, built from a Role or from the session's title and tool.
 - **Receipt**: the existing evidence of how far one Message got, including the failed outcome.
 
@@ -231,7 +246,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 ### Measurable outcomes
 
 - **SC-001**: Zero Messages are delivered by typing into a pane, across every supported tool.
-- **SC-002**: For every Task that reaches a terminal or interrupted state, its Client session receives exactly one push Message for that state, and none for working.
+- **SC-002**: For every Task that reaches a terminal or interrupted state, its running Client session receives exactly one push Message for that state, and none for working. A stopped Client session receives one listing Message on its next start instead.
 - **SC-003**: A Push target receives every terminal or interrupted state at least once, unless abandoned after 24 hours of failed retries.
 - **SC-004**: A stopped Agent session either takes the Message within 60 seconds or the Client gets a failed Receipt.
 - **SC-005**: Every Task created is still readable, with its Artifacts, after any number of restarts.
