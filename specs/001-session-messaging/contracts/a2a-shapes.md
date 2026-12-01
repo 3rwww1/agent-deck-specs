@@ -31,7 +31,8 @@ Phase 1 prints these objects from the CLI; phase 2 serves the same objects from 
 ```
 
 - **`history`** is filled only with `task get --history`. It starts with the creating Message, then lists every Message whose `taskId` is this Task, oldest first (FR-041, C24). Notifications never appear (C25).
-- **`metadata.agent-deck`** carries the agent-deck state that A2A has no field for. `reason` is set on the failures agent-deck causes (FR-008, FR-016).
+- **`metadata.agent-deck`** carries the agent-deck state that A2A has no field for. `reason` holds the Task's `state_reason` from every source: the `task fail --reason` text, the sentinel's `summary=` text and the failures agent-deck causes (FR-008, FR-016). It is empty when the state has no reason.
+- **`status.message`** is set only for `input_required`, from the question Message of `task input-required --message`. No reason text reaches it.
 
 ## Message
 
@@ -93,7 +94,7 @@ Phase 1 prints these objects from the CLI; phase 2 serves the same objects from 
 ```
 
 - **With a Role:** `name` and the skill `id` and `name` come from the Role name; both descriptions come from `spec.description` (FR-031).
-- **Without an Adopted Agent:** `name` is the session title; both descriptions are `<title> (<tool>)`.
+- **Without an Adopted Agent:** `name` and the skill `name` are the session title, the skill `id` is the session id, and both descriptions are `<title> (<tool>)`.
 - **Phase 2 adds `supportedInterfaces`, `securitySchemes` and `securityRequirements` and sets `capabilities`**, while the name, descriptions and skill stay identical (FR-033, FR-034, FR-035).
 - **`version`** is the Role's `metadata.version` when there is a Role, and `1` otherwise.
 - **`capabilities` stay false in phase 1**, because no A2A endpoint serves streaming or push configs yet. Phase 2 sets them to what the server offers.

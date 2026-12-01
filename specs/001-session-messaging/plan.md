@@ -6,7 +6,7 @@
 
 ## Summary
 
-Phase 1 adds a native Task core to agent-deck: sessions send Messages to each other through each tool's Native intake (the Claude socket, the opencode queue, `codex queue`), never by typing into a pane, and a Message can create a Task that the Client follows to a result. Tasks, Messages, Contexts, Artifacts and Push targets live in new tables of the per-profile `state.db`. The Core daemon runs ETA reminders, push and notification retries, and pending sentinel scans. Phase 2 serves the same Task core as an A2A 1.0.1 server on `agent-deck web` and is designed later; this plan settles phase 1 and names the phase 2 spikes only.
+Phase 1 adds a native Task core to agent-deck: sessions send Messages to each other through each tool's Native intake (the Claude socket, the opencode queue, `codex queue`), never by typing into a pane, and a Message can create a Task that the Client follows to a result. Tasks, Messages, Contexts, Artifacts and Push targets live in new tables of the per-profile `state.db`. The Core daemon runs ETA reminders, push and notification retries, pending sentinel scans and the deleted-session sweep. Phase 2 serves the same Task core as an A2A 1.0.1 server on `agent-deck web` and is designed later; this plan settles phase 1 and names the phase 2 spikes only.
 
 ## Technical context
 
@@ -22,7 +22,7 @@ Phase 1 adds a native Task core to agent-deck: sessions send Messages to each ot
 
 **Project type**: one Go binary with a CLI, a TUI, a web server and daemons.
 
-**Performance goals**: a `message send` with nothing to start adds at most one indexed `state.db` write and one intake call to today's send path. A session start with no pending list costs two indexed queries (R6). A Stop hook never waits on a transcript or a Push target (R9, R10). A hook run opens `state.db` only when it has a sentinel with `task=` to apply, a pending scan to record, or the session's `.sentinel-pending` marker file; every other hook run adds one `stat` and opens no database (R10).
+**Performance goals**: a `message send` with nothing to start adds two `state.db` writes to today's send path, the record transaction and the Receipt update, plus the Agent Card build and one intake call, and the Core daemon probe when `--eta` or `--push-cmd` is set. A session start with no pending list costs two indexed queries (R6). A Stop hook never waits on a transcript or a Push target (R9, R10). A hook run opens `state.db` only when it has a sentinel with `task=` to apply, a pending scan to record, or the session's `.sentinel-pending` marker file; every other hook run adds one `stat` and opens no database (R10).
 
 **Constraints**: 64 KB per Message and 64 KB of inline Artifact content per Task (FR-007, FR-019). 60 seconds to wait for a started session's intake (FR-008). Push retries stop 24 hours after the first attempt (FR-024).
 

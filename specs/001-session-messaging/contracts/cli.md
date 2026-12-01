@@ -28,10 +28,10 @@ agent-deck message send <session> [<text> | --message-file <path>]
   5. Named Task exists, is not terminal and has the target as its Agent session; named Context was issued and matches the Task: `NOT_FOUND`, `TASK_TERMINAL`, `CONTEXT_UNKNOWN`, `INVALID_INPUT` (FR-018, FR-043).
   6. `--eta` or `--push-cmd` set and no running Core daemon: `CORE_DAEMON_REQUIRED`, naming `agent-deck daemon serve` (FR-027).
   7. Target stopped and no `--start-if-stopped`: `SESSION_STOPPED`, text `session stopped` (FR-009).
-- **Then the command records, starts and delivers:** it writes the Message record and any new Task in one transaction, through `StateDB.InsertMessageWithTask` (R1), starts the target if asked (60 seconds, FR-008), and delivers through the Native intake.
+- **Then the command records, starts and delivers:** it writes the Message record, any new Task and its `--push-cmd` Push target in one transaction, through `StateDB.InsertMessageWithTask` (R1), starts the target if asked (60 seconds, FR-008), and delivers through the Native intake.
 - **A failed start or delivery prints `INTAKE_FAILED`** through `CLIOutput.ErrorWithData`, with the `message`, any `task` and the `receipt`, so the caller learns the Task id.
-  - A Task this Message created moves to `failed`, with the reason `agent session did not start` or `delivery failed: <receipt detail>`. It never stays open.
-  - A reply moves its Task from `input_required` to `working` only after the intake accepts it, so a failed reply leaves the Task in `input_required`.
+  - A Task this Message created moves to `failed`, with the reason `agent session did not start` or `delivery failed: <receipt detail>`. It never stays open, and the command delivers that move's notifications and Push targets at once, as every `task` subcommand does.
+  - A reply moves its Task from `input_required` to `working` only after the intake accepts it, so a failed reply leaves the Task in `input_required`. The reply still joins the Task's history, with its `failed` Receipt (FR-041).
   - A reply whose move finds the Task already terminal still succeeds, with `task` in that terminal state. A reply whose move loses the compare-and-set on every retry fails with `TASK_CONTENDED` through `CLIOutput.ErrorWithData`, with the `message`, the `task` and the `receipt`: the Message was delivered, so the caller runs `task working` instead of sending it again.
 - **The sender is a Client session only in its own profile.** `AGENTDECK_INSTANCE_ID` counts only when `AGENTDECK_PROFILE` equals the resolved profile; otherwise the sender is a Script client (FR-002).
 - **Success output:**
@@ -53,19 +53,25 @@ agent-deck message send <session> [<text> | --message-file <path>]
 | Subcommand | Effect | Requirement |
 |---|---|---|
 | `task get <id> [--history] [--json]` | prints the Task, with `overdue` and each Push target's delivery `status` | FR-023, FR-024, FR-025 |
-| `task wait <id> [--until <state>,...] [--timeout <d>] [--json]` | blocks until the Task reaches a listed state, by default any terminal or interrupted one | FR-023 |
+| `task wait <id> [--until <state>,...] [--timeout <d>] [--json]` | blocks until the Task reaches a listed state, by default any terminal or interrupted one, and fails at once on a terminal state outside the list | FR-023 |
 | `task working <id>` | moves the Task to `working` | FR-011 |
 | `task input-required <id> [--message <text>]` | moves it to `input_required`; the text joins the history as the Agent's question | FR-011 |
-| `task complete <id> [--artifact-file <path>] [--artifact-link <url>]` | moves it to `completed`, with optional Artifacts | FR-011, FR-019 |
+| `task complete <id> [--artifact-file <path>] [--artifact-link <url>] [--artifact-text <text>]` | moves it to `completed`, with optional Artifacts; each Artifact flag repeats | FR-011, FR-019 |
 | `task fail <id> [--reason <text>]` | moves it to `failed`, with the reason stored as `state_reason` | FR-011 |
 | `task cancel <id>` | moves it to `canceled` and sends the Agent session a Message | FR-014 |
-| `task push add <id> --cmd <argv-json>` | registers a Push target on an existing Task; needs a running Core daemon | FR-021, FR-027 |
+| `task push add <id> --cmd <argv-json>` | registers a Push target on an open Task, fired from the next state change on; needs a running Core daemon | FR-021, FR-027 |
 
+- **Artifact flags repeat, and each occurrence adds one Artifact with one Part** (FR-019):
+  - `--artifact-file <path>`: a file part whose `url` is `file://` and the absolute path, named after the file's base name. A relative path resolves against the working directory, and a path that is not a regular file fails with `INVALID_INPUT`. The file is never read or copied, so it counts nothing toward the cap.
+  - `--artifact-link <url>`: a file part with that `url`, named after the URL's last path segment, or its host when the path is empty. A scheme other than `https` fails with `INVALID_INPUT`.
+  - `--artifact-text <text>`: an inline text part with no name, counted toward the 64 KB Task-wide cap.
+  - A set that passes the cap fails with `MESSAGE_TOO_LARGE` and the hint to write a file and link it, and the Task keeps its state.
 - **No caller check** (FR-011). Any session or script may run every subcommand.
 - **A move out of a terminal state fails with `TASK_TERMINAL`** and changes nothing (FR-013).
 - **A move that loses the compare-and-set on every retry fails with `TASK_CONTENDED`** and changes nothing, so the caller can run it again.
 - **`task working` on a `working` Task succeeds and changes nothing.** Any other move the `data-model.md` state diagram lacks fails with `INVALID_INPUT` and changes nothing.
-- **`task wait` exit codes:** 0 when a listed state is reached, non-zero on `--timeout`.
+- **`task wait` exit codes:** 0 when a listed state is reached, non-zero on `--timeout`. A terminal state outside `--until` ends the wait at once, non-zero, with `TASK_TERMINAL` and the Task, so `--until working` on a Task that fails never waits forever.
+- **`task push add` on a terminal Task fails with `TASK_TERMINAL`** and records nothing. On an open Task the target fires from the next state change on: the state the Task is already in sends it nothing.
 
 ## `agent-deck session card` and `session cards`
 

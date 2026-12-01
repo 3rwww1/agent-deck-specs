@@ -7,6 +7,7 @@ Runnable checks that prove phase 1 works end to end. Each one maps to a user sto
 - **Run everything inside a container**, never on a host, as the upstream `AGENTS.md` requires. Use `make verify-docker` for the Go suites and a throwaway container for the manual checks below.
 - **The container image has `tmux` and fake tool binaries** that implement each Native intake (R15 in [`research.md`](research.md)): a Claude socket server, an `opencode api` stub and a `codex queue` stub. Each stub records what it received in a file the check reads.
 - **A test profile**, `AGENTDECK_PROFILE=_test`, with two sessions: `agent` on a fake `claude` and `client` on a fake `opencode` 2 or later, the version `SupportsOpenCodeQueue` checks.
+- **A file `report.txt` in the working directory**, which check 2 links as an Artifact.
 
 ## Automated suites
 
@@ -48,7 +49,10 @@ agent-deck task get "$id" --history --json
 
 ### 4. A reply resumes a Task in input required (story 2, FR-015, FR-043)
 
+Check 2 completed its Task, so this check starts a new one.
+
 ```bash
+id=$(AGENTDECK_INSTANCE_ID=<client-id> agent-deck message send agent "fix the build" --expect-result --json | jq -r .task.id)
 agent-deck task input-required "$id" --message "which branch?"
 agent-deck message send agent "main" --task "$id" --json
 ```
@@ -56,6 +60,12 @@ agent-deck message send agent "main" --task "$id" --json
 - **Expected:** the reply returns the same Task as `TASK_STATE_WORKING`, with a separate `receipt`.
 
 ### 5. Refusals come first and record nothing (FR-005, FR-043, FR-044)
+
+The rows that name `--task` need an open Task, so the check creates one first.
+
+```bash
+id=$(AGENTDECK_INSTANCE_ID=<client-id> agent-deck message send agent "check refusals" --expect-result --json | jq -r .task.id)
+```
 
 | Command | Expected `code` |
 |---|---|
