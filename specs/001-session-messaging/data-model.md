@@ -1,6 +1,6 @@
 # Data model: Session-to-session messaging
 
-Phase 1 of the plan. Every table lives in the per-profile `state.db` (R1 in [`research.md`](research.md)). Every id is a ULID (R2). Timestamps are Unix milliseconds in `INTEGER` columns, like the existing tables. Nothing here is ever deleted (FR-030, FR-041).
+Phase 1 of the plan. Every table lives in the per-profile `state.db` (R1 in [`research.md`](research.md)). Every id is a ULID (R2). Timestamps are Unix milliseconds in `INTEGER` columns in all seven tables. Most existing tables store seconds; milliseconds are chosen on purpose, because a Task's history is ordered by time and two Messages often land in the same second. Nothing here is ever deleted (FR-030, FR-041).
 
 ## Entities
 
@@ -22,6 +22,7 @@ erDiagram
     messages {
         text id PK
         text kind
+        text role
         text from_session
         text to_session
         text task_id FK
@@ -37,6 +38,7 @@ erDiagram
         text id PK
         text context_id FK
         text state
+        integer state_seq
         text state_reason
         text created_by_message_id FK
         text agent_session
@@ -63,6 +65,7 @@ erDiagram
     push_deliveries {
         text id PK
         text push_target_id FK
+        integer state_seq
         text task_state
         text status
         integer attempts
@@ -73,6 +76,7 @@ erDiagram
     task_notifications {
         text task_id FK
         text recipient_session
+        integer state_seq
         text task_state
         text status
         integer created_at
@@ -83,23 +87,27 @@ erDiagram
 
 ### `contexts`
 
-- **One row per Context id agent-deck issued** (FR-018). A Message without a Context inserts a row; a Message naming an id not in this table is refused with `CONTEXT_UNKNOWN`.
+- **One row per Context id agent-deck issued** (FR-018). A Message naming an id not in this table is refused with `CONTEXT_UNKNOWN`.
+- **A Message gets its Context in this order:** the `--context` it names, else the Context of the Task it names, else a new row (FR-043).
 
 ### `messages`
 
 - **One row per Message, plain sends included** (FR-041).
 - **`kind`** is `message` for a Message a session sent, or `notification` for a Message agent-deck sent about a Task (FR-020). A notification row never has `task_id` set, so it never joins a Task's history (C25); the Task it is about is in `ext_json`.
+- **`role`** is `user` or `agent`, set when the row is written. The question of `task input-required --message` is `agent`; every other Message is `user`. Any session may run `task input-required` (C1), so the role cannot be derived from the sender later.
 - **`from_session`** is the sender's `AGENTDECK_INSTANCE_ID`, or empty for a Script client (R5). For a notification it is empty.
 - **`task_id`** is set only when the sender named a Task (FR-043). The Message that creates a Task keeps `task_id` empty; the link runs the other way, through `tasks.created_by_message_id` (C16, C24).
-- **`ext_json`** holds the agent-deck extension: `expectsResult`, `eta`, `startIfStopped`, and for a notification `aboutTask`.
+- **`ext_json`** holds the agent-deck extension: `expectsResult`, `eta`, and for a notification `aboutTask`. The start-if-stopped flag is a CLI flag only and is not stored (C15 stays open).
 - **`receipt`** holds the latest delivery attempt's Receipt state, using the existing `comms` names (`durable`, `attempted`, `transport_accepted`, `failed`, `unknown`). `receipt_detail` holds the reason on `failed`.
-- **Indexes**: `(task_id, id)` for history, `(to_session, id)` and `(from_session, id)` for per-session reads.
+- **History is ordered by `(created_at, id)`.** A ULID orders randomly within one millisecond across processes, so the id alone is not creation order.
+- **Indexes**: `(task_id, created_at, id)` for history, `(to_session, id)` and `(from_session, id)` for per-session reads.
 
 ### `tasks`
 
 - **One row per Task** (FR-029). `state` uses the A2A names in snake case: `submitted`, `working`, `input_required`, `completed`, `failed`, `canceled`, `rejected`, `auth_required`.
-- **`state_reason`** holds the reason of a failure that agent-deck caused: `agent session deleted` (FR-016), `agent session did not start` (FR-008).
+- **`state_reason`** holds the reason of a failure that agent-deck caused: `agent session deleted` (FR-016), `agent session did not start` (FR-008), `delivery failed: <receipt detail>`.
 - **`created_by_message_id`** is set once, on insert, and never updated (C24).
+- **`state_seq`** starts at 0 and grows by one on every state change. Notification and delivery rows key on it, so a Task that reaches `input_required` twice gets two of each.
 - **`agent_session`** is the target of the creating Message; **`client_session`** is its `from_session`, empty for a Script client.
 - **`eta`** is optional. `eta_notified_at` is set when the Core daemon sends the ETA Message, so it is sent once (FR-025).
 - **Indexes**: `(agent_session, state)` for the restart list, `(client_session)`, and `(eta)` where `eta_notified_at IS NULL` for the Core daemon scan.
@@ -115,12 +123,12 @@ erDiagram
 
 ### `push_deliveries`
 
-- **One row per Push target per terminal or interrupted state**, so its `id` is the delivery id reused on every retry (FR-022).
+- **One row per Push target per state change that triggers a push**, unique on `(push_target_id, state_seq)`, so its `id` is the delivery id reused on every retry of that change (FR-022). `task_state` records which state it reports.
 - **`status`**: `pending`, `delivered` or `abandoned`. `next_attempt_at` follows the R9 schedule; `abandoned` is set 24 hours after `first_attempt_at` (FR-024).
 
 ### `task_notifications`
 
-- **One row per notification held for a stopped Client session** (FR-039). The key is `(task_id, recipient_session, task_state)`, so a repeated write is a no-op under `withBusyRetry`.
+- **One row per notification held for a Client session** (FR-039): the session is stopped, or its Native intake refused the push. The key is `(task_id, recipient_session, state_seq)`, so a repeated write is a no-op under `withBusyRetry`, and a state reached twice gets two rows.
 - **`status`**: `pending` until the catch-up list is delivered, then `delivered`. A `working` state never gets a row.
 
 ## Task states
@@ -128,7 +136,7 @@ erDiagram
 ```mermaid
 stateDiagram-v2
     [*] --> submitted: message send --expect-result
-    submitted --> working: task working / reply
+    submitted --> working: task working
     submitted --> input_required: task input-required
     working --> input_required: task input-required
     input_required --> working: reply naming the Task (FR-015)
@@ -156,8 +164,8 @@ stateDiagram-v2
 | Change | Client session running | Client session stopped | Script client |
 |---|---|---|---|
 | to `working` | nothing | nothing | nothing |
-| to an interrupted state | push Message | `task_notifications` row | Push target runs |
-| to a terminal state | push Message | `task_notifications` row | Push target runs |
+| to an interrupted state | push Message; a `task_notifications` row if the intake refuses it | `task_notifications` row | Push target runs |
+| to a terminal state | push Message; a `task_notifications` row if the intake refuses it | `task_notifications` row | Push target runs |
 | to `canceled` | as terminal, plus a Message to the Agent session (FR-014) | same | same |
 
 ## Validation rules
@@ -166,4 +174,5 @@ stateDiagram-v2
 - **A Message naming a Task and setting an ETA or a Push target is refused** before any other check that touches state (FR-043, C20, C26).
 - **A Message naming no Task and setting an ETA or a Push target without the expects-result flag is refused** with an error naming `--expect-result` (FR-044).
 - **A Context id that differs from the named Task's Context is refused** (FR-043).
+- **A reply sent to a session other than the named Task's Agent session is refused** with `INVALID_INPUT` (FR-043).
 - **A target with no Native intake, a shell, a pi session or a Role with a blank `spec.description` is refused** before any Task is created (FR-005, FR-042).

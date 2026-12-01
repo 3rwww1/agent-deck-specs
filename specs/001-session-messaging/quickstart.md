@@ -11,10 +11,11 @@ Runnable checks that prove phase 1 works end to end. Each one maps to a user sto
 ## Automated suites
 
 ```bash
-make verify-docker VERIFY_ARGS="--stages test --pkgs ./internal/statedb/... ./internal/intake/... ./internal/messaging/... ./cmd/agent-deck/..."
+make verify-docker VERIFY_ARGS="--stages test --pkgs './internal/statedb/... ./internal/intake/... ./internal/messaging/... ./cmd/agent-deck/...'"
 ```
 
 - **Expected:** every package passes, including the revert-check run by `self-check.sh`.
+- **`--pkgs` takes one value**, so the package list is quoted as one argument.
 
 ## Manual checks
 
@@ -62,6 +63,10 @@ agent-deck message send agent "main" --task "$id" --json
 | `message send agent "x" --task "$id" --eta 30m` | `INVALID_INPUT`, with or without a Core daemon |
 | `message send agent "x" --expect-result --eta 30m`, no Core daemon | `CORE_DAEMON_REQUIRED` |
 | a stopped `agent`, no `--start-if-stopped` | `SESSION_STOPPED` |
+| `message send <pi-session> "x"` | `NOT_AN_AGENT_SESSION` |
+| `message send <blank-role-session> "x"` | `NOT_AN_AGENT_SESSION`, naming `spec.description` |
+| `message send <prefix-matching-two> "x"` | `AMBIGUOUS` |
+| `message send client "main" --task "$id"` | `INVALID_INPUT`: `client` is not the Task's Agent session |
 
 - **Expected:** the row count of `messages` and `tasks` in `state.db` is unchanged after each command.
 

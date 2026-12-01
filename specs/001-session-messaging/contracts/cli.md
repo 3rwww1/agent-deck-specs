@@ -24,11 +24,15 @@ agent-deck message send <session> [<text> | --message-file <path>]
   1. Text present and at most 64 KB in UTF-8: `MESSAGE_TOO_LARGE`, else `INVALID_INPUT`.
   2. `--task` with `--eta` or `--push-cmd`: `INVALID_INPUT` (FR-043, C20, C26).
   3. `--eta` or `--push-cmd` without `--task` and without `--expect-result`: `INVALID_INPUT` naming `--expect-result` (FR-044).
-  4. Target resolves, publishes an Agent Card and is not a shell or a pi session: `NOT_FOUND`, `NOT_AN_AGENT_SESSION` (FR-005, FR-042).
-  5. Named Task exists and is not terminal; named Context was issued and matches the Task: `NOT_FOUND`, `TASK_TERMINAL`, `CONTEXT_UNKNOWN`, `INVALID_INPUT` (FR-018, FR-043).
+  4. Target resolves to one session, publishes an Agent Card and is not a shell or a pi session: `NOT_FOUND`, `AMBIGUOUS`, `NOT_AN_AGENT_SESSION` (FR-005, FR-042). A Role with a blank `spec.description` also fails with `NOT_AN_AGENT_SESSION`, and its text names the Role file and `spec.description` (C22).
+  5. Named Task exists, is not terminal and has the target as its Agent session; named Context was issued and matches the Task: `NOT_FOUND`, `TASK_TERMINAL`, `CONTEXT_UNKNOWN`, `INVALID_INPUT` (FR-018, FR-043).
   6. `--eta` or `--push-cmd` set and no running Core daemon: `CORE_DAEMON_REQUIRED`, naming `agent-deck daemon serve` (FR-027).
   7. Target stopped and no `--start-if-stopped`: `SESSION_STOPPED`, text `session stopped` (FR-009).
-- **Then the command records, starts and delivers:** it writes the Message record and any Task in one transaction, starts the target if asked (60 seconds, FR-008), and delivers through the Native intake. A failed delivery prints `DELIVERY_FAILED` with the Receipt.
+- **Then the command records, starts and delivers:** it writes the Message record and any new Task in one transaction, starts the target if asked (60 seconds, FR-008), and delivers through the Native intake.
+- **A failed start or delivery prints `INTAKE_FAILED`** through `CLIOutput.ErrorWithData`, with the `message`, any `task` and the `receipt`, so the caller learns the Task id.
+  - A Task this Message created moves to `failed`, with the reason `agent session did not start` or `delivery failed: <receipt detail>`. It never stays open.
+  - A reply moves its Task from `input_required` to `working` only after the intake accepts it, so a failed reply leaves the Task in `input_required`.
+- **The sender is a Client session only in its own profile.** `AGENTDECK_INSTANCE_ID` counts only when `AGENTDECK_PROFILE` equals the resolved profile; otherwise the sender is a Script client (FR-002).
 - **Success output:**
 
   ```json
@@ -79,6 +83,8 @@ agent-deck session cards --json
 - **`task=` is optional and must come before `summary=`**, which runs to the end of the line (R10).
 - **`status=ok` moves the Task to `completed`, `status=fail` to `failed`** (FR-012). A sentinel without `task=` behaves as today.
 
-## New error codes
+## Error codes
 
-`INVALID_INPUT`, `MESSAGE_TOO_LARGE`, `NOT_AN_AGENT_SESSION`, `SESSION_STOPPED`, `CORE_DAEMON_REQUIRED`, `TASK_TERMINAL`, `CONTEXT_UNKNOWN`. The existing `NOT_FOUND` and `DELIVERY_FAILED` keep their meaning.
+- **New:** `MESSAGE_TOO_LARGE`, `NOT_AN_AGENT_SESSION`, `SESSION_STOPPED`, `CORE_DAEMON_REQUIRED`, `TASK_TERMINAL`, `CONTEXT_UNKNOWN`, `INTAKE_FAILED`.
+- **Reused:** `INVALID_INPUT` (already in `internal/core/errors.go`), `NOT_FOUND` and `AMBIGUOUS`, with their current meaning.
+- **`DELIVERY_FAILED` is not used.** It means a typed message whose submission was not confirmed, and nothing in this feature types into a pane.

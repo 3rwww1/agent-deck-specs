@@ -33,8 +33,8 @@
 ### Tests for the foundation
 
 - [ ] T004 [P] Write failing migration tests in `internal/statedb/messages_test.go` with `newTestDB(t)`: `Migrate()` creates `contexts` and `messages` with their indexes, and a second `Migrate()` changes nothing
-- [ ] T005 [P] Write failing migration tests in `internal/statedb/tasks_test.go`: `Migrate()` creates `tasks`, `task_artifacts` and `task_notifications`, and a repeated `task_notifications` insert on the same key is a no-op (`data-model.md` `task_notifications.task_id`, `task_notifications.recipient_session`, `task_notifications.task_state`)
-- [ ] T006 [P] Write failing migration tests in `internal/statedb/push_test.go`: `Migrate()` creates `push_targets` and `push_deliveries` with their indexes
+- [ ] T005 [P] Write failing migration tests in `internal/statedb/tasks_test.go`: `Migrate()` creates `tasks`, `task_artifacts` and `task_notifications`, and a repeated `task_notifications` insert on the same key is a no-op, and a state reached twice gets two rows (`data-model.md` `task_notifications.task_id`, `task_notifications.recipient_session`, `task_notifications.state_seq`, `tasks.state_seq`)
+- [ ] T006 [P] Write failing migration tests in `internal/statedb/push_test.go`: `Migrate()` creates `push_targets` and `push_deliveries` with their indexes, and one delivery exists per Push target per `state_seq` (`data-model.md` `push_deliveries.state_seq`)
 - [ ] T007 [P] Write failing adapter tests in `internal/intake/claude_test.go` against a fake Claude socket server: one write gives a `transport_accepted` Receipt, and an `*send.Unavailable` gives a `failed` Receipt with no `tmux` fallback (R3, Q8)
 - [ ] T008 [P] Write failing adapter tests in `internal/intake/opencode_test.go` against an `opencode api` stub: a reply whose `data.id` starts with `msg_`, with a matching `sessionID` and `delivery == "queue"`, is `transport_accepted`; any other reply is `failed` (R3)
 - [ ] T009 [P] Write failing adapter tests in `internal/intake/codex_test.go` against a `codex queue` stub: exit code 0 is `transport_accepted`, any other exit is `failed`, and the child environment is built through `internal/childenv` (R3)
@@ -42,9 +42,9 @@
 
 ### Implementation of the foundation
 
-- [ ] T011 Add `contextsSchema`, `messagesSchema` and `migrateMessages(e execer)` in `internal/statedb/messages.go`, called from `Migrate()` in `internal/statedb/migrate.go`, with typed insert and read functions (`data-model.md` `contexts.id`, `messages.kind`, `messages.from_session`, `messages.task_id`, `messages.ext_json`, `messages.receipt`, `messages.receipt_detail`)
-- [ ] T012 Add `tasksSchema`, `taskArtifactsSchema`, `taskNotificationsSchema` and `migrateTasks(e execer)` in `internal/statedb/tasks.go`, with typed insert and read functions (`data-model.md` `tasks.state`, `tasks.state_reason`, `tasks.created_by_message_id`, `tasks.agent_session`, `tasks.client_session`, `tasks.eta`, `tasks.eta_notified_at`, `task_artifacts.parts_json`, `task_artifacts.inline_bytes`, `task_notifications.status`)
-- [ ] T013 Add `pushTargetsSchema`, `pushDeliveriesSchema` and `migratePush(e execer)` in `internal/statedb/push.go`, with typed insert and read functions (`data-model.md` `push_targets.argv_json`, `push_deliveries.id`, `push_deliveries.status`, `push_deliveries.attempts`, `push_deliveries.first_attempt_at`, `push_deliveries.next_attempt_at`)
+- [ ] T011 Add `contextsSchema`, `messagesSchema` and `migrateMessages(e execer)` in `internal/statedb/messages.go`, called from `Migrate()` in `internal/statedb/statedb.go`, with typed insert and read functions, history ordered by `(created_at, id)` (`data-model.md` `contexts.id`, `messages.kind`, `messages.role`, `messages.from_session`, `messages.task_id`, `messages.ext_json`, `messages.receipt`, `messages.receipt_detail`)
+- [ ] T012 Add `tasksSchema`, `taskArtifactsSchema`, `taskNotificationsSchema` and `migrateTasks(e execer)` in `internal/statedb/tasks.go`, with typed insert and read functions (`data-model.md` `tasks.state`, `tasks.state_seq`, `tasks.state_reason`, `tasks.created_by_message_id`, `tasks.agent_session`, `tasks.client_session`, `tasks.eta`, `tasks.eta_notified_at`, `task_artifacts.parts_json`, `task_artifacts.inline_bytes`, `task_notifications.state_seq`, `task_notifications.status`)
+- [ ] T013 Add `pushTargetsSchema`, `pushDeliveriesSchema` and `migratePush(e execer)` in `internal/statedb/push.go`, with typed insert and read functions (`data-model.md` `push_targets.argv_json`, `push_deliveries.id`, `push_deliveries.state_seq`, `push_deliveries.status`, `push_deliveries.attempts`, `push_deliveries.first_attempt_at`, `push_deliveries.next_attempt_at`)
 - [ ] T014 Define the `Adapter` interface, the `Receipt` type with the `comms` state names and `For(inst *session.Instance) (Adapter, bool)` in `internal/intake/adapter.go` (R3)
 - [ ] T015 [P] Implement the Claude adapter in `internal/intake/claude.go` over `send.ResolveClaudeSocketTarget`, holding `session.AcquireSendLock` for the write
 - [ ] T016 [P] Implement the opencode adapter in `internal/intake/opencode.go` over `Instance.QueueOpenCodePrompt`, gated by `SupportsOpenCodeQueue`
@@ -80,7 +80,7 @@
 - [ ] T030 [US1] Implement `messaging.Transition(db, taskID, to, opts)` in `internal/messaging/task.go`, the one function every state change goes through, with the first-terminal-report-wins guard (`data-model.md` `tasks.state`)
 - [ ] T031 [US1] Implement `AddArtifact` with the Task-wide limit and the scheme check in `internal/messaging/task.go` (`data-model.md` `task_artifacts.inline_bytes`, `task_artifacts.parts_json`)
 - [ ] T032 [US1] Implement `messaging.Notify` in `internal/messaging/notify.go`, called by `Transition` after the commit, sending the push Message through the Client session's adapter for a running Client session (R5; `data-model.md` `messages.kind`)
-- [ ] T033 [US1] Add the `message send` command, which parses flags, resolves the profile with `session.GetEffectiveProfile` first and prints through `CLIOutput`, in `cmd/agent-deck/message_cmd.go`, registered in `cmd/agent-deck/main.go`
+- [ ] T033 [US1] Add the `message send` command, which parses flags, resolves the profile with `session.ResolveProfileForStorage` first and prints through `CLIOutput`, in `cmd/agent-deck/message_cmd.go`, registered in `cmd/agent-deck/main.go`
 - [ ] T034 [US1] Add the `task` command with `get`, `working`, `complete` and `fail`, the Artifact flags `--artifact-file` and `--artifact-link`, in `cmd/agent-deck/task_cmd.go`, registered in `cmd/agent-deck/main.go`
 - [ ] T035 [US1] Read the optional `task=` field in `ParseDoneSentinel` in `internal/session/done_sentinel.go`, and apply it through `messaging.Transition` from `detectDoneSentinel` in `cmd/agent-deck/hook_handler.go` and from the Codex hook path (R10)
 - [ ] T036 [P] [US1] Add the help golden files `message.golden` and `task.golden`, whose text names `msg` as the separate ledger reader, in `cmd/agent-deck/testdata/goldens/` (R13)
@@ -98,7 +98,7 @@
 ### Tests for user story 2
 
 - [ ] T037 [P] [US2] Write failing tests in `internal/messaging/send_test.go` for replies: a reply to `input_required` moves the Task to `working`, a reply to `submitted` or `working` changes no state, a reply to a terminal Task fails with `TASK_TERMINAL`, and a Context that differs from the Task's fails (FR-015, FR-043; `data-model.md` `messages.task_id`, `contexts.id`)
-- [ ] T038 [P] [US2] Write failing tests in `internal/messaging/task_test.go` for history: it starts with the creating Message, then lists every Message whose `task_id` is the Task, oldest first, and holds no notification (C24, C25)
+- [ ] T038 [P] [US2] Write failing tests in `internal/messaging/task_test.go` for history: it starts with the creating Message, then lists every Message whose `task_id` is the Task, ordered by `(created_at, id)`, and holds no notification (C24, C25)
 - [ ] T039 [US2] Extend `cmd/agent-deck/message_e2e_test.go` with quickstart check 4
 
 ### Implementation for user story 2
@@ -131,7 +131,7 @@
 - [ ] T049 [US3] Implement the delivery row per Push target per state, the first attempt after the commit in the command that changed the state, and the retry schedule, in `internal/messaging/push.go` (Q19; `data-model.md` `push_deliveries.id`, `push_deliveries.attempts`, `push_deliveries.first_attempt_at`)
 - [ ] T050 [US3] Implement the run itself, with environment built through `internal/childenv` and no shell, in `internal/messaging/push.go` (R9)
 - [ ] T051 [US3] Implement `messaging.RunJobs(ctx, db)` in `internal/messaging/jobs.go`, ticking every 5 seconds, plus `push_attempt_failed` and `push_abandoned` logs on `CompMessaging` (R8, R14)
-- [ ] T052 [US3] Start `RunJobs` after `daemon.lock` is acquired in `daemonServe` in `cmd/agent-deck/daemon_cmd.go`, joined through a `sync.WaitGroup` before the shutdown returns (R8)
+- [ ] T052 [US3] Start `RunJobs` after `daemon.lock` is acquired in `daemonServe` in `cmd/agent-deck/daemon_cmd.go`, with its own cancel func, cancelled and joined through a `sync.WaitGroup` once `srv.Serve` returns for any reason, a `daemon stop` request included (R8)
 - [ ] T053 [US3] Add the `daemon.Probe` check that accepts only `running` to `--push-cmd` in `cmd/agent-deck/message_cmd.go` and to `task push add` in `cmd/agent-deck/task_cmd.go` (R8)
 - [ ] T054 [US3] Add the `task.state` event kind, committed with `Bus.Commit` by `Transition`, in `internal/messaging/events.go` (R12)
 - [ ] T055 [US3] Add `task wait` and `task push add`, and the delivery `status` per Push target in `task get`, in `cmd/agent-deck/task_cmd.go` (`data-model.md` `push_deliveries.status`)
@@ -182,9 +182,9 @@
 - [ ] T068 [US5] Add the ETA scan and the ETA Message to `RunJobs` in `internal/messaging/jobs.go`, with the `eta_message_sent` log, and the overdue flag in the A2A Task encoder in `internal/messaging/a2a.go` (`data-model.md` `tasks.eta`, `tasks.eta_notified_at`)
 - [ ] T069 [US5] Accept `--eta` as RFC 3339 or a duration, behind the Core daemon check, in `cmd/agent-deck/message_cmd.go` (FR-025, FR-027)
 - [ ] T070 [US5] Add `task cancel`, which moves the Task to `canceled` and sends the Agent session a Message, in `internal/messaging/task.go` and `cmd/agent-deck/task_cmd.go` (FR-014)
-- [ ] T071 [US5] Write the pending row for a stopped Client session in `messaging.Notify` in `internal/messaging/notify.go` (`data-model.md` `task_notifications.task_id`, `task_notifications.recipient_session`, `task_notifications.task_state`)
-- [ ] T072 [US5] Implement `messaging.DeliverStartLists(inst)` in `internal/messaging/startlists.go`, and call it from `Instance.Start` and `Instance.StartWithMessage` in `internal/session/instance.go` and from `restartRecorded` in `internal/session/instance_restart.go`, waiting through `intake.WaitReady` only when a list is due (R6)
-- [ ] T073 [US5] Fail open Tasks and drop pending notifications in `session.CleanupRemovedSession` in `internal/session/removed_session.go` (R7; `data-model.md` `tasks.state_reason`)
+- [ ] T071 [US5] Write the pending row for a stopped Client session in `messaging.Notify` in `internal/messaging/notify.go` (`data-model.md` `task_notifications.task_id`, `task_notifications.recipient_session`, `task_notifications.state_seq`)
+- [ ] T072 [US5] Implement `messaging.DeliverStartLists(inst)` in `internal/messaging/startlists.go`, run from a new `session.PostStartHook` that `internal/messaging` sets at init and that `Instance.Start`, `Instance.StartWithMessage` (`internal/session/instance.go`) and `restartRecorded` (`internal/session/instance_restart.go`) call; with a list due it starts one goroutine on a joined `WaitGroup` and returns, and a test covers `session restart --if-idle` holding the send lock (R6)
+- [ ] T073 [US5] Fail open Tasks and drop pending notifications in `session.SweepRemovedSession(profile, id)` in `internal/session/removed_session.go`, with `Storage.FinalizeRemovedSessions` and `Storage.ReconcileRemovedSessionSweeps` passing their profile, and a test for an undoable TUI delete made final (R7; `data-model.md` `tasks.state_reason`)
 - [ ] T074 [US5] Implement `--start-if-stopped` in `messaging.Send` in `internal/messaging/send.go`: `Instance.Start`, then `intake.WaitReady`, then delivery, with the `intake_not_ready` log on timeout (R4; FR-008)
 - [ ] T075 [US5] Add the `session.started_by_message` event kind, committed with `Bus.Commit` and keyed by the started session, in `internal/messaging/events.go` (R12, C7)
 

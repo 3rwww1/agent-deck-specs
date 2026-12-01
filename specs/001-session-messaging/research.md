@@ -13,7 +13,7 @@ Phase 0 of the plan. Each entry settles one technical unknown the spec leaves to
 ## R2. Id format
 
 - **Decision**: every new id is a ULID from `comms.NewID(time.Now())`, with no prefix. Message ids, Task ids, Context ids, Push target ids and delivery ids all use it.
-- **Rationale**: the ULID helper already exists and is used for request ids. A ULID sorts by creation time, so ordering a Task's history needs no extra column. A2A ids are opaque strings, so no prefix is required. The `t_03` in Q6 is an example, not a format.
+- **Rationale**: the ULID helper already exists and is used for request ids. A ULID sorts by creation time across milliseconds, but randomly within one millisecond across processes, so history orders by `(created_at, id)`. A2A ids are opaque strings, so no prefix is required. The `t_03` in Q6 is an example, not a format.
 - **Alternatives considered**: `google/uuid` (already a dependency). Rejected: random UUIDs do not sort by time.
 
 ## R3. Native intake adapters
@@ -49,28 +49,31 @@ type Adapter interface {
 
 ## R5. Push to a Client session
 
-- **Decision**: the Client session is the session in the sender's `AGENTDECK_INSTANCE_ID`, stored on the Message record. A sender with no session id is a Script client and gets no push. A push is a plain Message delivered through the R3 adapter of the Client session. It is recorded in `messages` with `kind = notification` and is never linked into a Task's history (C25).
-- **Stopped Client session**: when the Client session is stopped, the push is written as a pending row in `task_notifications` and nothing starts the session (C2). A deleted Client session gets no row.
+- **Decision**: the Client session is the session in the sender's `AGENTDECK_INSTANCE_ID`, stored on the Message record, but only when the sender's `AGENTDECK_PROFILE` equals the resolved profile (FR-002). A sender with no session id, or from another profile, is a Script client and gets no push. A push is a plain Message delivered through the R3 adapter of the Client session. It is recorded in `messages` with `kind = notification` and is never linked into a Task's history (C25).
+- **Stopped or refusing Client session**: when the Client session is stopped, or its intake refuses the push, the push is written as a pending row in `task_notifications`, and nothing starts the session (C2). The next start's catch-up list carries it. A deleted Client session gets no row.
 - **Rationale**: `AGENTDECK_INSTANCE_ID` is the variable agent-deck already sets in every session it runs. A notification row per recipient lets the catch-up list (C13) select only terminal and interrupted states, with no need to replay the Task's history.
 - **Alternatives considered**: the existing inbox (`<agent-deck-dir>/inboxes/<parent-id>.jsonl`). Rejected: it is keyed by launch parent, not by Client, and its wake path types into the pane (`sendWakeNudgeTyped`).
 
 ## R6. Lists sent on start and restart
 
 - **Decision**: one helper, `messaging.DeliverStartLists(inst)`, runs after a session starts or restarts. It sends at most two Messages:
-  - for an Agent session with open Tasks, one Message listing them (FR-016);
+  - for an Agent session with open Tasks, one Message listing them (FR-016). A Task whose creating Message has no `transport_accepted` Receipt yet is left out: the Agent has not seen it, and `--start-if-stopped` delivers it right after the start;
   - for a Client session with pending `task_notifications`, one Message listing them, after which the rows are marked delivered (FR-039).
-- **Where it runs**: `Instance.Start`, `StartWithMessage` and `restartRecorded` call it once the intake is ready, through the R4 wait. The command blocks on that wait only when there is a list to send, so a start with nothing pending costs one indexed query.
-- **Rationale**: every start path (CLI, TUI, web, `core.sessionStart`, the registry restart) ends in those three methods. Placing the call there follows review rule 1 (fix the siblings) by construction.
+- **Where it runs**: `Instance.Start`, `StartWithMessage` and `restartRecorded` call a new hook variable, `session.PostStartHook`, where `recoverConductorAfterSpawn` already runs. `internal/messaging` sets the hook at init, the pattern of `StopAfterKillHook`, so `session` never imports `messaging` and the `session -> messaging -> intake -> session` cycle never forms.
+- **The hook never blocks the start.** It runs one indexed query; with a list due, it starts one goroutine and returns. The goroutine waits for the intake (R4), then takes the send lock. A caller that holds the send lock during a restart (`session restart --if-idle`, core `IfIdle`) releases it when the restart returns, so the goroutine waits instead of deadlocking.
+- **Every list goroutine is joined (review rule 4).** They are tracked by one `sync.WaitGroup`: a CLI command that starts a session waits on it before it exits, and the TUI, web server and Core daemon wait on it at shutdown.
+- **Rationale**: every start path (CLI, TUI, web, `core.sessionStart`, the registry restart) ends in those three methods. Placing the hook there follows review rule 1 (fix the siblings) by construction. The startup hot path gains one indexed query, timed before and after as upstream `AGENTS.md` asks.
 - **Alternatives considered**: delivering the lists from the Core daemon. Rejected: Q20 says a Task with neither an ETA nor a Push target works without the Core daemon, and the lists belong to those Tasks too.
 
 ## R7. Session deletion
 
-- **Decision**: `session.CleanupRemovedSession(profile, id)` moves every open Task whose Agent session is `id` to `failed` with the reason `agent session deleted`, and drops the pending `task_notifications` rows whose recipient is `id`. Deletes that can be undone reach it only once final, through `SweepRemovedSession`.
-- **Rationale**: it is the single hook every delete path already calls (CLI, worktree finish, conductor teardown, TUI, web).
+- **Decision**: `session.SweepRemovedSession` gains a `profile` argument and runs the new cleanup: every open Task whose Agent session is `id` moves to `failed` with the reason `agent session deleted`, and the pending `task_notifications` rows whose recipient is `id` are dropped.
+- **Rationale**: every final delete reaches `SweepRemovedSession`. Immediate deletes (CLI, worktree finish, conductor teardown) call it through `CleanupRemovedSession(profile, id)`. Deletes that can be undone (TUI, web) reach it once final, through `Storage.FinalizeRemovedSessions` and `Storage.ReconcileRemovedSessionSweeps`, which pass the profile `Storage` already holds. An undone delete therefore keeps its Tasks open.
 
 ## R8. Core daemon jobs
 
-- **Decision**: `daemonServe` (`cmd/agent-deck/daemon_cmd.go`) starts one new goroutine, `messaging.RunJobs(ctx, db)`, after it acquires `daemon.lock`. Every 5 seconds it sends due ETA Messages and reruns due push deliveries. It also runs once right at start, which is the catch-up of Q20. `srv.Serve`'s shutdown cancels `ctx` and waits on a `sync.WaitGroup` before returning (review rule 4).
+- **Decision**: `daemonServe` (`cmd/agent-deck/daemon_cmd.go`) starts one new goroutine, `messaging.RunJobs(ctx, db)`, after it acquires `daemon.lock`. Every 5 seconds it sends due ETA Messages and reruns due push deliveries. It also runs once right at start, which is the catch-up of Q20.
+- **`daemonServe` owns the job context and joins it (review rule 4).** `srv.Serve` builds its own context, and a `daemon stop` request ends it without cancelling the signal context. So `daemonServe` derives a job context with its own cancel func, and once `srv.Serve` returns for any reason, it cancels that context and waits on a `sync.WaitGroup` before it exits.
 - **Daemon check**: `agent-deck message send` and `task push add` call `daemon.Probe(paths)` and accept only `running`. `stale`, `unknown` and `absent` all refuse with the error that names `agent-deck daemon serve` (Q20).
 - **Rationale**: `daemon serve` has no periodic job today. The recurring jobs in `notify-daemon` are per-host, not per-profile, and Q19 ties the jobs to the owner lock `daemon.lock`.
 - **Alternatives considered**: a throttled `maybeX()` inside `TransitionDaemon.SyncOnce`. Rejected: Q19 names the Core daemon, and `notify-daemon` holds no per-profile owner lock.
@@ -85,7 +88,8 @@ type Adapter interface {
 ## R10. Completion sentinel with a Task id
 
 - **Decision**: `ParseDoneSentinel` reads an optional `task=<id>` field. Because `summary=` runs to the end of the line, `task=` must come before `summary=`: `===AGENTDECK_DONE=== status=ok task=<id> summary=<text>`. `detectDoneSentinel` in the Stop hook and the Codex hook path apply the reported terminal state to the Task through the same function the `task` command uses, so the first terminal report wins (Q4). `status=ok` maps to `completed` and `status=fail` to `failed`.
-- **Rationale**: the hooks run in the reporting session's own process, so the Task changes without the `notify-daemon`.
+- **Late transcript write**: Claude may fire the Stop hook before it writes the last turn, and `detectDoneSentinel` then returns pending. The hook re-reads the transcript tail every 250 ms for up to 5 seconds. If the scan is still pending, it records the transcript path as today, and one shared function applies the `task=` field on the next scan; both `notify-daemon` and the Core daemon job loop call it.
+- **Rationale**: the hooks run in the reporting session's own process, so in the common case the Task changes with no daemon running. The bounded re-read covers most late flushes; the shared later scan covers the rest whenever either daemon runs.
 - **Alternatives considered**: applying it in `transition_daemon_turns.go`. Rejected: that path runs only when `notify-daemon` runs.
 
 ## R11. Agent Card build
@@ -93,6 +97,8 @@ type Adapter interface {
 - **Decision**: a new function, `cards.Build(inst, posts)`, finds the `agents.Post` whose `spec.runtime.adoptedSessionId` equals the session id (`agents.LoadAll`), then loads its `agents.Role`.
   - With a Role: name from `role.metadata.name`, description and the one skill from `role.spec.description`. A blank description returns the error that names `spec.description` (C14).
   - With no Post: name from the session title, description and skill from the title and tool (C5).
+  - A Post with no Role: the same title card as no Post (C5).
+  - A Definition with a `LoadError`: an error naming the file; `session cards` leaves the session out (C23).
   - No adapter in R3: no card.
 - **Card shape**: the phase 1 fields of A2A `AgentCard` in proto3 JSON (`name`, `description`, `version`, `capabilities`, `defaultInputModes`, `defaultOutputModes`, `skills`), see [`contracts/a2a-shapes.md`](contracts/a2a-shapes.md). Phase 2 adds `supportedInterfaces`, `securitySchemes` and `securityRequirements` and sets `capabilities`; the name, descriptions and skill never change (Q14).
 - **Rationale**: Q13 and C5 fix the inputs; one builder serves `session card`, `session cards`, the `message send` target check (C22) and later the A2A server.

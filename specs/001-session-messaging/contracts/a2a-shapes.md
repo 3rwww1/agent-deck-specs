@@ -46,16 +46,15 @@ Phase 1 prints these objects from the CLI; phase 2 serves the same objects from 
     "agent-deck": {
       "fromSession": "e5f6a7b8-1789960000",
       "expectsResult": true,
-      "eta": "2026-12-01T11:00:00Z",
-      "startIfStopped": false
+      "eta": "2026-12-01T11:00:00Z"
     }
   }
 }
 ```
 
 - **`taskId`** is present only on a Message that names a Task (FR-043). The creating Message has none.
-- **The agent-deck extension lives in `metadata.agent-deck`** in phase 1. Phase 2 also declares it as an A2A extension on the Agent Card, under a URI the phase 2 design picks.
-- **The role is `ROLE_USER` for a Message a Client sends and `ROLE_AGENT` for the Agent's question** on `task input-required`.
+- **The agent-deck extension lives in `metadata.agent-deck`** in phase 1. Start-if-stopped is a CLI flag only; how A2A carries it waits on C15. Phase 2 also declares it as an A2A extension on the Agent Card, under a URI the phase 2 design picks.
+- **The role comes from `messages.role`:** `ROLE_AGENT` for the question of `task input-required`, `ROLE_USER` for every other Message.
 
 ## Artifact
 

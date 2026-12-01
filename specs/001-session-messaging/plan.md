@@ -45,9 +45,10 @@ The specs repo's `.specify/memory/constitution.md` is still the blank template. 
 | Child env through `internal/childenv` | Push target commands and `codex queue` (R3, R9) | Pass |
 | New config keys documented | none planned; Core daemon jobs need no key | Pass |
 | Review rule 1, fix the siblings | one start-list hook in the three start methods every path uses (R6); one delete hook (R7) | Pass |
-| Review rule 2, resolve the profile first | every command calls `session.GetEffectiveProfile` before opening `state.db` | Pass |
+| Review rule 2, resolve the profile first | every command calls `session.ResolveProfileForStorage` before opening `state.db` | Pass |
 | Review rule 3, no byte cuts on display text | the 64 KB check counts UTF-8 bytes and refuses, never cuts; list Messages use `truncateWidth` | Pass |
-| Review rule 4, join what you start | the Core daemon job goroutine is joined on shutdown (R8) | Pass |
+| Review rule 4, join what you start | `daemonServe` cancels and joins the job goroutine once `Serve` returns (R8); start-list goroutines share one joined `WaitGroup` (R6) | Pass |
+| Startup hot path timed before and after | a start gains one indexed query and never waits on delivery (R6) | Pass |
 | No changes to `CHANGELOG.md`, `.github/`, release files or `go.mod` | none needed | Pass |
 | One problem per PR, under 200 files | phase 1 splits into the PR slices of `tasks.md` | Pass |
 
