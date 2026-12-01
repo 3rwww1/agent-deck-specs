@@ -68,7 +68,7 @@ specs/001-session-messaging/
 │   ├── cli.md           # Phase 1
 │   └── a2a-shapes.md    # Phase 1
 ├── checklists/
-└── tasks.md             # /speckit-tasks, not created here
+└── tasks.md             # /speckit-tasks
 ```
 
 ### Source code (agent-deck repository root)
@@ -89,12 +89,14 @@ internal/
 │   ├── task.go
 │   ├── notify.go
 │   ├── startlists.go
-│   └── push.go
+│   ├── push.go
+│   ├── jobs.go               # Core daemon job loop (R8)
+│   ├── events.go             # task.state and session.started_by_message kinds (R12)
+│   └── a2a.go                # A2A JSON encoders
 ├── cards/                    # new: Agent Card builder (R11)
-├── core/daemon/              # changed: joins the job loop
 ├── session/                  # changed: start/restart hooks, delete hook, sentinel parser
-├── events/                   # changed: two event kinds
-└── logging/                  # changed: CompMessaging
+├── logging/                  # changed: CompMessaging
+└── testutil/fakeintake/      # new: fake Native intake binaries for tests (R15)
 cmd/agent-deck/
 ├── message_cmd.go            # new: message send
 ├── task_cmd.go               # new: task group
