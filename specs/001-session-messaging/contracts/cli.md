@@ -87,4 +87,4 @@ agent-deck session cards --json
 
 - **New:** `MESSAGE_TOO_LARGE`, `NOT_AN_AGENT_SESSION`, `SESSION_STOPPED`, `CORE_DAEMON_REQUIRED`, `TASK_TERMINAL`, `CONTEXT_UNKNOWN`, `INTAKE_FAILED`.
 - **Reused:** `INVALID_INPUT` (already in `internal/core/errors.go`), `NOT_FOUND` and `AMBIGUOUS`, with their current meaning.
-- **`DELIVERY_FAILED` is not used.** It means a typed message whose submission was not confirmed, and nothing in this feature types into a pane.
+- **`DELIVERY_FAILED` is not used.** `session send` returns it for its own failures: a typed message whose submission was not confirmed, and failed queue, approve, ref, `send-keys` and draft-guard steps. A Native intake failure is a different event, so it gets its own code.

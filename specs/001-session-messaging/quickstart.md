@@ -6,7 +6,7 @@ Runnable checks that prove phase 1 works end to end. Each one maps to a user sto
 
 - **Run everything inside a container**, never on a host, as the upstream `AGENTS.md` requires. Use `make verify-docker` for the Go suites and a throwaway container for the manual checks below.
 - **The container image has `tmux` and fake tool binaries** that implement each Native intake (R15 in [`research.md`](research.md)): a Claude socket server, an `opencode api` stub and a `codex queue` stub. Each stub records what it received in a file the check reads.
-- **A test profile**, `AGENTDECK_PROFILE=_test`, with two sessions: `agent` on a fake `claude` and `client` on a fake `opencode2`.
+- **A test profile**, `AGENTDECK_PROFILE=_test`, with two sessions: `agent` on a fake `claude` and `client` on a fake `opencode` 2 or later, the version `SupportsOpenCodeQueue` checks.
 
 ## Automated suites
 
@@ -14,7 +14,8 @@ Runnable checks that prove phase 1 works end to end. Each one maps to a user sto
 make verify-docker VERIFY_ARGS="--stages test --pkgs './internal/statedb/... ./internal/intake/... ./internal/messaging/... ./cmd/agent-deck/...'"
 ```
 
-- **Expected:** every package passes, including the revert-check run by `self-check.sh`.
+- **Expected:** every package passes.
+- **The revert-check is a separate run:** `FULL_TESTS=1 skills/agent-deck/scripts/contributing/self-check.sh pr-body.md` inside a container. `verify-docker` does not run it.
 - **`--pkgs` takes one value**, so the package list is quoted as one argument.
 
 ## Manual checks

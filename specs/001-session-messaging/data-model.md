@@ -1,6 +1,9 @@
 # Data model: Session-to-session messaging
 
-Phase 1 of the plan. Every table lives in the per-profile `state.db` (R1 in [`research.md`](research.md)). Every id is a ULID (R2). Timestamps are Unix milliseconds in `INTEGER` columns in all seven tables. Most existing tables store seconds; milliseconds are chosen on purpose, because a Task's history is ordered by time and two Messages often land in the same second. Nothing here is ever deleted (FR-030, FR-041).
+Phase 1 of the plan. Every table lives in the per-profile `state.db` (R1 in [`research.md`](research.md)). Every id is a ULID (R2). Timestamps are Unix milliseconds in `INTEGER` columns in all eight tables. Most existing tables store seconds; milliseconds are chosen on purpose, so two Messages sent in the same second still show distinct times. Nothing here is ever deleted (FR-030, FR-041).
+
+> **Note**
+> The `FK` marks below are logical links, not SQL `REFERENCES` clauses. An empty string means no link, and Go checks each link before it writes, as the other `state.db` tables do.
 
 ## Entities
 
@@ -79,7 +82,17 @@ erDiagram
         integer state_seq
         text task_state
         text status
+        integer attempts
+        integer next_attempt_at
         integer created_at
+    }
+    sentinel_scans {
+        text session_id PK
+        text transcript_path PK
+        integer offset PK
+        text status
+        integer created_at
+        integer updated_at
     }
 ```
 
@@ -99,8 +112,8 @@ erDiagram
 - **`task_id`** is set only when the sender named a Task (FR-043). The Message that creates a Task keeps `task_id` empty; the link runs the other way, through `tasks.created_by_message_id` (C16, C24).
 - **`ext_json`** holds the agent-deck extension: `expectsResult`, `eta`, and for a notification `aboutTask`. The start-if-stopped flag is a CLI flag only and is not stored (C15 stays open).
 - **`receipt`** holds the latest delivery attempt's Receipt state, using the existing `comms` names (`durable`, `attempted`, `transport_accepted`, `failed`, `unknown`). `receipt_detail` holds the reason on `failed`.
-- **History is ordered by `(created_at, id)`.** A ULID orders randomly within one millisecond across processes, so the id alone is not creation order.
-- **Indexes**: `(task_id, created_at, id)` for history, `(to_session, id)` and `(from_session, id)` for per-session reads.
+- **History is ordered by `id`.** The ULID helper is monotonic within one process (R2), and `created_at` would tie the same way across processes.
+- **Indexes**: `(task_id, id)` for history, `(to_session, id)` and `(from_session, id)` for per-session reads.
 
 ### `tasks`
 
@@ -128,8 +141,16 @@ erDiagram
 
 ### `task_notifications`
 
-- **One row per notification held for a Client session** (FR-039): the session is stopped, or its Native intake refused the push. The key is `(task_id, recipient_session, state_seq)`, so a repeated write is a no-op under `withBusyRetry`, and a state reached twice gets two rows.
-- **`status`**: `pending` until the catch-up list is delivered, then `delivered`. A `working` state never gets a row.
+- **One row per state change a Client session must hear about** (FR-039), written in the transaction that changes the state (R5). It is the outbox: the push runs after the commit, so a crash in between leaves the row pending, never lost.
+- **The key is `(task_id, recipient_session, state_seq)`,** so a repeated write is a no-op under `withBusyRetry`, and a state reached twice gets two rows. A `working` state never gets a row.
+- **`status`**: `pending` until a push or a catch-up list is accepted by the session's Native intake, then `delivered`.
+- **`attempts` and `next_attempt_at`** drive the Core daemon retry of a running Client session that refused the push, on the R9 schedule. Retries stop 24 hours after `created_at`; the row stays `pending` for the next start's catch-up list.
+
+### `sentinel_scans`
+
+- **One row per transcript read the Stop hook could not finish** (R10): Claude fired the hook before it wrote the last turn. The key is `(session_id, transcript_path, offset)`, so a repeated write is a no-op.
+- **`status`**: `pending` until a later scan is no longer pending, then `done`, whether or not it found a sentinel.
+- **Readers**: the session's next hook run, `notify-daemon` and the Core daemon job loop, through one shared function with no freshness window.
 
 ## Task states
 
@@ -164,8 +185,8 @@ stateDiagram-v2
 | Change | Client session running | Client session stopped | Script client |
 |---|---|---|---|
 | to `working` | nothing | nothing | nothing |
-| to an interrupted state | push Message; a `task_notifications` row if the intake refuses it | `task_notifications` row | Push target runs |
-| to a terminal state | push Message; a `task_notifications` row if the intake refuses it | `task_notifications` row | Push target runs |
+| to an interrupted state | `task_notifications` row, then a push Message | `task_notifications` row | `push_deliveries` row, then the Push target runs |
+| to a terminal state | `task_notifications` row, then a push Message | `task_notifications` row | `push_deliveries` row, then the Push target runs |
 | to `canceled` | as terminal, plus a Message to the Agent session (FR-014) | same | same |
 
 ## Validation rules
