@@ -62,6 +62,7 @@ agent-deck message send <session> [<text> | --message-file <path>]
 
 - **No caller check** (FR-011). Any session or script may run every subcommand.
 - **A move out of a terminal state fails with `TASK_TERMINAL`** and changes nothing (FR-013).
+- **A move that loses the compare-and-set on every retry fails with `TASK_CONTENDED`** and changes nothing, so the caller can run it again.
 - **`task wait` exit codes:** 0 when a listed state is reached, non-zero on `--timeout`.
 
 ## `agent-deck session card` and `session cards`
@@ -85,6 +86,6 @@ agent-deck session cards --json
 
 ## Error codes
 
-- **New:** `MESSAGE_TOO_LARGE`, `NOT_AN_AGENT_SESSION`, `SESSION_STOPPED`, `CORE_DAEMON_REQUIRED`, `TASK_TERMINAL`, `CONTEXT_UNKNOWN`, `INTAKE_FAILED`.
+- **New:** `MESSAGE_TOO_LARGE`, `NOT_AN_AGENT_SESSION`, `SESSION_STOPPED`, `CORE_DAEMON_REQUIRED`, `TASK_TERMINAL`, `TASK_CONTENDED`, `CONTEXT_UNKNOWN`, `INTAKE_FAILED`.
 - **Reused:** `INVALID_INPUT` (already in `internal/core/errors.go`), `NOT_FOUND` and `AMBIGUOUS`, with their current meaning.
 - **`DELIVERY_FAILED` is not used.** `session send` returns it for its own failures, a failed Claude socket write included, with no Task id. `INTAKE_FAILED` carries the `message`, any `task` and the `receipt`, so a caller learns the Task id it must follow and never mistakes a failed Message for a failed `session send`.
