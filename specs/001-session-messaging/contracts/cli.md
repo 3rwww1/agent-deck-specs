@@ -1,0 +1,84 @@
+# Contract: CLI commands
+
+Phase 1 commands. Names follow Q22 and R13 in [`research.md`](../research.md). Every command takes `--profile` like the existing commands and resolves the profile before it reads or writes anything. With `--json`, a success prints one JSON object and an error prints `{"success": false, "error": "<text>", "code": "<CODE>"}` through the existing `CLIOutput`, and the command exits non-zero. Task and Message objects use the A2A JSON shapes in [`a2a-shapes.md`](a2a-shapes.md).
+
+## `agent-deck message send`
+
+```text
+agent-deck message send <session> [<text> | --message-file <path>]
+    [--expect-result] [--task <id>] [--context <id>]
+    [--eta <time>] [--push-cmd <argv-json>]
+    [--start-if-stopped] [--json]
+```
+
+| Flag | Meaning | Requirement |
+|---|---|---|
+| `--expect-result` | sets the "expects a result" hint, so the Message creates a Task | FR-010 |
+| `--task <id>` | names an existing Task: the Message is a reply to it | FR-043 |
+| `--context <id>` | joins an issued Context | FR-018 |
+| `--eta <time>` | RFC 3339 time or a duration such as `30m` | FR-025 |
+| `--push-cmd <argv-json>` | registers one Push target command, as a JSON array | FR-021 |
+| `--start-if-stopped` | starts a stopped Agent session, then delivers | FR-008 |
+
+- **Checks run in this order**, and the first failure stops the command with nothing recorded:
+  1. Text present and at most 64 KB in UTF-8: `MESSAGE_TOO_LARGE`, else `INVALID_INPUT`.
+  2. `--task` with `--eta` or `--push-cmd`: `INVALID_INPUT` (FR-043, C20, C26).
+  3. `--eta` or `--push-cmd` without `--task` and without `--expect-result`: `INVALID_INPUT` naming `--expect-result` (FR-044).
+  4. Target resolves, publishes an Agent Card and is not a shell or a pi session: `NOT_FOUND`, `NOT_AN_AGENT_SESSION` (FR-005, FR-042).
+  5. Named Task exists and is not terminal; named Context was issued and matches the Task: `NOT_FOUND`, `TASK_TERMINAL`, `CONTEXT_UNKNOWN`, `INVALID_INPUT` (FR-018, FR-043).
+  6. `--eta` or `--push-cmd` set and no running Core daemon: `CORE_DAEMON_REQUIRED`, naming `agent-deck daemon serve` (FR-027).
+  7. Target stopped and no `--start-if-stopped`: `SESSION_STOPPED`, text `session stopped` (FR-009).
+- **Then the command records, starts and delivers:** it writes the Message record and any Task in one transaction, starts the target if asked (60 seconds, FR-008), and delivers through the Native intake. A failed delivery prints `DELIVERY_FAILED` with the Receipt.
+- **Success output:**
+
+  ```json
+  {
+    "success": true,
+    "message": { "messageId": "01JF...", "contextId": "01JF...", "role": "ROLE_USER", "parts": [{ "text": "..." }] },
+    "task": { "id": "01JF...", "contextId": "01JF...", "status": { "state": "TASK_STATE_SUBMITTED" } },
+    "receipt": { "state": "transport_accepted" }
+  }
+  ```
+
+  - `task` is absent for a plain Message, and holds the named Task in its current state for a reply (C21).
+  - `receipt` is separate from `task` (C21).
+
+## `agent-deck task`
+
+| Subcommand | Effect | Requirement |
+|---|---|---|
+| `task get <id> [--history] [--json]` | prints the Task, with `overdue` and each Push target's delivery `status` | FR-023, FR-024, FR-025 |
+| `task wait <id> [--until <state>,...] [--timeout <d>] [--json]` | blocks until the Task reaches a listed state, by default any terminal or interrupted one | FR-023 |
+| `task working <id>` | moves the Task to `working` | FR-011 |
+| `task input-required <id> [--message <text>]` | moves it to `input_required`; the text joins the history as the Agent's question | FR-011 |
+| `task complete <id> [--artifact-file <path>] [--artifact-link <url>]` | moves it to `completed`, with optional Artifacts | FR-011, FR-019 |
+| `task fail <id> [--reason <text>]` | moves it to `failed` | FR-011 |
+| `task cancel <id>` | moves it to `canceled` and sends the Agent session a Message | FR-014 |
+| `task push add <id> --cmd <argv-json>` | registers a Push target on an existing Task; needs a running Core daemon | FR-021, FR-027 |
+
+- **No caller check** (FR-011). Any session or script may run every subcommand.
+- **A move out of a terminal state fails with `TASK_TERMINAL`** and changes nothing (FR-013).
+- **`task wait` exit codes:** 0 when a listed state is reached, non-zero on `--timeout`.
+
+## `agent-deck session card` and `session cards`
+
+```text
+agent-deck session card <session> --json
+agent-deck session cards --json
+```
+
+- **`session card`** prints one Agent Card. A session with no Native intake fails with `NOT_AN_AGENT_SESSION`; a Role with a blank `spec.description` fails with an error that names `spec.description` (FR-031, FR-032).
+- **`session cards`** prints `{"cards": [{"sessionId": "...", "card": {...}}]}` for every session that publishes a card and leaves out the rest, so one bad Role never fails the list (C23).
+
+## Completion sentinel
+
+```text
+===AGENTDECK_DONE=== status=<ok|fail> task=<id> summary=<text>
+```
+
+- **`task=` is optional and must come before `summary=`**, which runs to the end of the line (R10).
+- **`status=ok` moves the Task to `completed`, `status=fail` to `failed`** (FR-012). A sentinel without `task=` behaves as today.
+
+## New error codes
+
+`INVALID_INPUT`, `MESSAGE_TOO_LARGE`, `NOT_AN_AGENT_SESSION`, `SESSION_STOPPED`, `CORE_DAEMON_REQUIRED`, `TASK_TERMINAL`, `CONTEXT_UNKNOWN`. The existing `NOT_FOUND` and `DELIVERY_FAILED` keep their meaning.
