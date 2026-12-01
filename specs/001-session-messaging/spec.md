@@ -78,7 +78,8 @@ The Agent session needs more information before it can finish. It moves its Task
 4. **Given** a working Task, **When** a Client sends a Message that names it, **Then** the Agent session receives the Message, the Message joins the Task's history, and the Client gets the same Task back, still working.
 5. **Given** a Task in input required, **When** a Client runs `agent-deck message send` with a reply that names the Task and sets an ETA or a Push target, **Then** the reply is refused, nothing is delivered, and the Task keeps its state and settings, with the same error whether or not a Core daemon runs.
 6. **Given** a Task that a Message created and two later replies that name it, **When** the second reply joins the Task, **Then** the Task's history holds the creating Message once, first, and then the two replies in order.
-7. **Given** an open Task, **When** agent-deck sends the cancel push, the ETA passed Message or the restart list about it, **Then** none of them resumes the Task or adds a turn to its history.
+7. **Given** a Task in input required, **When** agent-deck sends the ETA passed Message or a restart list of the Agent session or the Client session that names it, **Then** the Task stays in input required, keeps its ETA and Push targets, and no turn joins its history.
+8. **Given** a Task that reached a terminal state, **When** agent-deck pushes that state to the Client session and, for a canceled Task, sends the cancel push to the Agent session, **Then** the Task keeps that state and no turn joins its history.
 
 ---
 
@@ -194,7 +195,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **Message names a Task id that does not exist**: the send fails and no Task is created (C12).
 - **Message names a Task and a different Context id**: refused, as A2A requires. A Message that names only the Task id joins that Task's Context (C12).
 - **Message names a Task and sets an ETA or a Push target**: `agent-deck message send` refuses it, with or without the expects-result flag. Nothing is delivered, no session starts, and the Task's settings stay as they were. The error is the same whether or not a Core daemon runs (C20, C26).
-- **agent-deck notification that carries a Task id**: it never resumes or changes the Task and adds no turn to its history. It never moves a Task out of input required: only a reply, the Task command, a cancel or deleting the Agent session does (C25).
+- **agent-deck notification that carries a Task id**: it never resumes or changes the Task and adds no turn to its history. It never moves a Task out of input required (C25).
 - **`comms` ledger off**: every Message still gets its Receipt, kept in its Message record in the state database (C6, C9).
 - **Push target command keeps failing**: the push is abandoned 24 hours after the first try (Q21).
 - **Core daemon down when a Message creates a Task with an ETA or a Push target**: the Message is refused (Q20).
@@ -248,7 +249,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 
 **ETA and the Core daemon**
 
-- **FR-025**: A Client MUST be able to set an ETA in the agent-deck extension. When it passes, the Client session MUST receive one Message saying so, and the Task MUST be flagged overdue for Script clients (Q6, C25).
+- **FR-025**: A Client MUST be able to set an ETA in the agent-deck extension. When it passes, the Client session MUST receive one Message saying so, and the Task MUST be flagged overdue for Script clients (Q6). The overdue flag comes from the passed ETA, not from that Message, which stays a notification under FR-020 (C25).
 - **FR-026**: ETA reminders and push retries MUST run only in the Core daemon, one per profile behind its owner lock. The first push on a state change MUST run in the command that made the change (Q19).
 - **FR-027**: A Message that sets an ETA or registers a Push target MUST be refused when the profile has no running Core daemon, with an error that names `agent-deck daemon serve`. A Task with neither MUST work without the Core daemon. On `agent-deck message send`, this check MUST run after the FR-044 input validation, and only on a Message that passes it (Q20, C18). The FR-043 refusal of a Message that names a Task and sets an ETA or registers a Push target MUST also come before this check, so its error never depends on whether a Core daemon runs. The check MUST still run on a valid Message that needs it (C26).
 - **FR-044**: `agent-deck message send` MUST refuse a Message that names no Task and sets an ETA or registers a Push target when the Client leaves out the expects-result flag. FR-043 covers a Message that names a Task. The refusal is input validation: its error MUST name the expects-result flag, and it MUST come before the FR-027 Core daemon check, before a stopped Agent session is started, before a Task is created and before delivery (C18). agent-deck MUST NOT create a Task from an ETA or a Push target alone. A plain Message with the start-if-stopped flag MUST still start a stopped Agent session without creating a Task (C10, C20; open: C19, phase 2 design).
