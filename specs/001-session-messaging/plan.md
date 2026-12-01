@@ -83,6 +83,7 @@ internal/
 │   └── sentinel.go           # new: sentinel_scans
 ├── intake/                   # new: Native intake adapters (R3, R4)
 │   ├── adapter.go
+│   ├── deliver.go            # DeliverTimeout bound on every delivery (R9)
 │   ├── claude.go
 │   ├── opencode.go
 │   └── codex.go
@@ -97,7 +98,7 @@ internal/
 │   ├── events.go             # task.state and session.started_by_message kinds (R12)
 │   └── a2a.go                # A2A JSON encoders
 ├── cards/                    # new: Agent Card builder (R11)
-├── session/                  # changed: start and delete hooks, Claude socket target lookup, sentinel parser and scan
+├── session/                  # changed: start and delete hooks, Claude socket target lookup, sentinel parser and scan, OutputInOwnGroup (R9)
 ├── ui/                       # changed: a delete with undo aborts when its sweep record fails
 ├── logging/                  # changed: CompMessaging
 └── testutil/fakeintake/      # new: fake Native intake binaries for tests (R15)
