@@ -32,7 +32,7 @@ agent-deck message send <session> [<text> | --message-file <path>]
 - **A failed start or delivery prints `INTAKE_FAILED`** through `CLIOutput.ErrorWithData`, with the `message`, any `task` and the `receipt`, so the caller learns the Task id.
   - A Task this Message created moves to `failed`, with the reason `agent session did not start` or `delivery failed: <receipt detail>`. It never stays open, and the command delivers that move's notifications and Push targets at once, as every `task` subcommand does.
   - A reply moves its Task from `input_required` to `working` only after the intake accepts it, so a failed reply leaves the Task in `input_required`. The reply still joins the Task's history, with its `failed` Receipt (FR-041).
-  - A reply whose move finds the Task already terminal still succeeds, with `task` in that terminal state. A reply whose move loses the compare-and-set on every retry fails with `TASK_CONTENDED` through `CLIOutput.ErrorWithData`, with the `message`, the `task` and the `receipt`: the Message was delivered, so the caller runs `task working` instead of sending it again.
+  - The move applies only on the `state_seq` that check 5 read. A Task that changed after the check, ended, answered by another reply or moved to a new question, keeps its state, and the reply still succeeds with `task` in its current state: the reply answered the question the check saw, never a later one.
 - **The sender is a Client session only in its own profile.** `AGENTDECK_INSTANCE_ID` counts only when `AGENTDECK_PROFILE` equals the resolved profile; otherwise the sender is a Script client (FR-002).
 - **Success output:**
 
@@ -46,6 +46,7 @@ agent-deck message send <session> [<text> | --message-file <path>]
   ```
 
   - `task` is absent for a plain Message, and holds the named Task in its current state for a reply (C21).
+  - `message` is the Message this command stored, the sender's own request or reply. Phase 1 never prints the Agent's answer here: the caller reads it through `task get` or `task wait`.
   - `receipt` is separate from `task` (C21).
 
 ## `agent-deck task`
@@ -65,7 +66,8 @@ agent-deck message send <session> [<text> | --message-file <path>]
   - `--artifact-file <path>`: a file part whose `url` is `file://` and the absolute path, named after the file's base name. A relative path resolves against the working directory, and a path that is not a regular file fails with `INVALID_INPUT`. The file is never read or copied, so it counts nothing toward the cap.
   - `--artifact-link <url>`: a file part with that `url`, named after the URL's last path segment, or its host when the path is empty. A scheme other than `https` fails with `INVALID_INPUT`.
   - `--artifact-text <text>`: an inline text part with no name, counted toward the 64 KB Task-wide cap.
-  - A set that passes the cap fails with `MESSAGE_TOO_LARGE` and the hint to write a file and link it, and the Task keeps its state.
+  - No phase 1 flag makes a data part. The cap and `inline_bytes` count data parts all the same, so the phase 2 A2A server, which accepts them, needs no store change.
+  - A set that exceeds the cap fails with `ARTIFACTS_TOO_LARGE` and the hint to write a file and link it, and the Task keeps its state.
 - **No caller check** (FR-011). Any session or script may run every subcommand.
 - **A move out of a terminal state fails with `TASK_TERMINAL`** and changes nothing (FR-013).
 - **A move that loses the compare-and-set on every retry fails with `TASK_CONTENDED`** and changes nothing, so the caller can run it again.
@@ -94,6 +96,6 @@ agent-deck session cards --json
 
 ## Error codes
 
-- **New:** `MESSAGE_TOO_LARGE`, `NOT_AN_AGENT_SESSION`, `SESSION_STOPPED`, `CORE_DAEMON_REQUIRED`, `TASK_TERMINAL`, `TASK_CONTENDED`, `CONTEXT_UNKNOWN`, `INTAKE_FAILED`.
+- **New:** `MESSAGE_TOO_LARGE`, `ARTIFACTS_TOO_LARGE`, `NOT_AN_AGENT_SESSION`, `SESSION_STOPPED`, `CORE_DAEMON_REQUIRED`, `TASK_TERMINAL`, `TASK_CONTENDED`, `CONTEXT_UNKNOWN`, `INTAKE_FAILED`.
 - **Reused:** `INVALID_INPUT` (already in `internal/core/errors.go`), `NOT_FOUND` and `AMBIGUOUS`, with their current meaning.
 - **`DELIVERY_FAILED` is not used.** `session send` returns it for its own failures, a failed Claude socket write included, with no Task id. `INTAKE_FAILED` carries the `message`, any `task` and the `receipt`, so a caller learns the Task id it must follow and never mistakes a failed Message for a failed `session send`.
