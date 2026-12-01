@@ -100,7 +100,7 @@ internal/
 │   └── a2a.go                # A2A JSON encoders
 ├── cards/                    # new: Agent Card builder (R11)
 ├── session/                  # changed: start and delete hooks, Claude socket target lookup, sentinel parser and scan, OutputInOwnGroup (R9), reconcile keeps live owners' records (R5)
-├── ui/                       # changed: a delete with undo aborts when its sweep record fails, an undo clears it only after its save (R5)
+├── ui/                       # changed: a delete with undo aborts when its sweep record fails, an undo clears it only after its save (R5, R7)
 ├── logging/                  # changed: CompMessaging
 └── testutil/fakeintake/      # new: fake Native intake binaries for tests (R15)
 cmd/agent-deck/
