@@ -32,6 +32,7 @@ agent-deck message send <session> [<text> | --message-file <path>]
 - **A failed start or delivery prints `INTAKE_FAILED`** through `CLIOutput.ErrorWithData`, with the `message`, any `task` and the `receipt`, so the caller learns the Task id.
   - A Task this Message created moves to `failed`, with the reason `agent session did not start` or `delivery failed: <receipt detail>`. It never stays open.
   - A reply moves its Task from `input_required` to `working` only after the intake accepts it, so a failed reply leaves the Task in `input_required`.
+  - A reply whose move finds the Task already terminal still succeeds, with `task` in that terminal state. A reply whose move loses the compare-and-set on every retry fails with `TASK_CONTENDED` through `CLIOutput.ErrorWithData`, with the `message`, the `task` and the `receipt`: the Message was delivered, so the caller runs `task working` instead of sending it again.
 - **The sender is a Client session only in its own profile.** `AGENTDECK_INSTANCE_ID` counts only when `AGENTDECK_PROFILE` equals the resolved profile; otherwise the sender is a Script client (FR-002).
 - **Success output:**
 
@@ -63,6 +64,7 @@ agent-deck message send <session> [<text> | --message-file <path>]
 - **No caller check** (FR-011). Any session or script may run every subcommand.
 - **A move out of a terminal state fails with `TASK_TERMINAL`** and changes nothing (FR-013).
 - **A move that loses the compare-and-set on every retry fails with `TASK_CONTENDED`** and changes nothing, so the caller can run it again.
+- **`task working` on a `working` Task succeeds and changes nothing.** Any other move the `data-model.md` state diagram lacks fails with `INVALID_INPUT` and changes nothing.
 - **`task wait` exit codes:** 0 when a listed state is reached, non-zero on `--timeout`.
 
 ## `agent-deck session card` and `session cards`
