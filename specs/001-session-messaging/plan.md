@@ -47,7 +47,7 @@ The specs repo's `.specify/memory/constitution.md` is still the blank template. 
 | Review rule 1, fix the siblings | one start-list hook in the three start methods every path uses (R6); one delete hook (R7) | Pass |
 | Review rule 2, resolve the profile first | every command calls `session.ResolveProfileForStorage` before opening `state.db` | Pass |
 | Review rule 3, no byte cuts on display text | the 64 KB check counts UTF-8 bytes and refuses, never cuts; list Messages use `truncateWidth` | Pass |
-| Review rule 4, join what you start | `daemonServe` cancels and joins the job goroutine before every exit call (R8); start lists and hook-path pushes run in detached child processes, so no goroutine outlives a command (R6, R9); `session.StopPendingSweepRetries()` stops and joins the 30-second pending-sweep retry timer at TUI and web server shutdown (R5) | Pass |
+| Review rule 4, join what you start | `daemonServe` cancels and joins the job goroutine before every exit call (R8); start lists and hook-path pushes run in detached child processes, so no goroutine outlives a command (R6, R9) | Pass |
 | Startup and hook hot paths timed before and after | a start gains two indexed queries and never waits on delivery (R6); a hook run with no work adds one `stat` (R10); both are timed before and after in the PR | Pass |
 | No changes to `CHANGELOG.md`, `.github/`, release files or `go.mod` | none needed | Pass |
 | One problem per PR, under 200 files | phase 1 splits into the PR slices of `tasks.md` | Pass |
@@ -99,8 +99,8 @@ internal/
 │   ├── events.go             # task.state and session.started_by_message kinds (R12)
 │   └── a2a.go                # A2A JSON encoders
 ├── cards/                    # new: Agent Card builder (R11)
-├── session/                  # changed: start and delete hooks, Claude socket target lookup, sentinel parser and scan, OutputInOwnGroup (R9), one token per delete and one pending delete per id, a retry list keyed by profile and stopped at shutdown, reconcile keeps live owners' records, FindSessionProfile in profile_lookup.go (R5, R7)
-├── ui/                       # changed: a delete with undo aborts when its sweep record fails or another delete of the id is pending, an undo, TUI or web, clears it only after its save and puts the entry back on any failure (R5, R7)
+├── session/                  # changed: start and delete hooks, Claude socket target lookup, sentinel parser and scan, OutputInOwnGroup (R9), one token per delete and one pending delete per id, a retry list of clears and finalizes per profile, reconcile keeps live owners' records, FindSessionProfile in profile_lookup.go (R5, R7)
+├── ui/                       # changed: a delete with undo aborts when its sweep record fails or another delete of the id is pending, an undo, TUI or web, clears it only after its save and puts the entry back when the save fails (R5, R7)
 ├── web/                      # changed: a delete refused by a pending delete answers 409 PENDING_DELETE (R7)
 ├── logging/                  # changed: CompMessaging
 └── testutil/fakeintake/      # new: fake Native intake binaries for tests (R15)
