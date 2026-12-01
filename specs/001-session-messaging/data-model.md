@@ -120,9 +120,10 @@ erDiagram
 ### `tasks`
 
 - **One row per Task** (FR-029). `state` uses the A2A names in snake case: `submitted`, `working`, `input_required`, `completed`, `failed`, `canceled`, `rejected`, `auth_required`.
-- **`state_reason`** holds why the Task reached its state, when a reason exists: the `task fail --reason` text, the sentinel's `summary=` text, or the reason of a failure that agent-deck caused: `agent session deleted` (FR-016), `agent session did not start` (FR-008), `delivery failed: <receipt detail>`.
+- **`state_reason`** holds why the Task reached its state, when a reason exists: the `task fail --reason` text, the sentinel's `summary=` text, or the reason of a failure that agent-deck caused: `agent session deleted` (FR-016), `agent session moved to another profile` (R7), `agent session did not start` (FR-008), `delivery failed: <receipt detail>`.
 - **`created_by_message_id`** is set once, on insert, and never updated (C24).
 - **`state_seq`** starts at 0 and grows by one on every state change. Notification and delivery rows key on it, so a Task that reaches `input_required` twice gets two of each.
+- **Every state change is a compare-and-set on `state_seq`** (`WHERE id = ? AND state_seq = ?`), run by `StateDB.ApplyTaskTransition` with the seq `Transition` read (R1). When no row changed, `Transition` reads the Task again: a terminal Task gives `TASK_TERMINAL`, any other state is checked against the move and retried.
 - **`agent_session`** is the target of the creating Message; **`client_session`** is its `from_session`, empty for a Script client.
 - **`eta`** is optional. `eta_notified_at` is set when the Core daemon sends the ETA Message, so it is sent once (FR-025).
 - **Indexes**: `(agent_session, state)` for the restart list, `(client_session)`, and `(eta)` where `eta_notified_at IS NULL` for the Core daemon scan.
@@ -139,7 +140,8 @@ erDiagram
 ### `push_deliveries`
 
 - **One row per Push target per state change that triggers a push**, unique on `(push_target_id, state_seq)`, so its `id` is the delivery id reused on every retry of that change (FR-022). `task_state` records which state it reports.
-- **`status`**: `pending`, `delivered` or `abandoned`. `next_attempt_at` follows the R9 schedule; `abandoned` is set 24 hours after `first_attempt_at` (FR-024).
+- **`status`**: `pending`, `delivered` or `abandoned`. `next_attempt_at` follows the R9 schedule; `abandoned` is set 24 hours after `first_attempt_at` (FR-024), with `next_attempt_at` set to NULL through `StateDB.RecordPushResult` with a zero next time.
+- **`StateDB.EnsurePushDelivery` writes the row once per `(push_target_id, state_seq)`** and reports whether it wrote one; `StateDB.ListDuePushDeliveries` returns the pending rows whose `next_attempt_at` has passed.
 - **An insert sets `next_attempt_at` 30 seconds out as a lease, and every attempt claims the row** with a compare-and-set on `attempts` (`StateDB.ClaimPushDelivery`), as for `task_notifications` (R5). `StateDB.RecordPushResult` writes the outcome only while `attempts` still equals the claim.
 - **Index**: `(status, next_attempt_at)` for the Core daemon retry.
 
@@ -149,16 +151,17 @@ erDiagram
 - **The key is `(task_id, recipient_session, state_seq)`,** so a repeated write is a no-op under `withBusyRetry`, and a state reached twice gets two rows. A `working` state never gets a row.
 - **`message_id`** is the `notification` Message written with the row, so every retry resends the same Message id and the Client session can drop a repeat.
 - **`status`**: `pending` until a push or a catch-up list is accepted by the session's Native intake, then `delivered`.
-- **`attempts` and `next_attempt_at`** drive the Core daemon retry of a running Client session that refused the push, on the R9 schedule. Retries stop 24 hours after `created_at`; the row stays `pending` for the next start's catch-up list.
+- **`attempts` and `next_attempt_at`** drive the Core daemon retry of a running Client session that refused the push, on the R9 schedule. Retries stop 24 hours after `created_at`: the last retry sets `next_attempt_at` to NULL, so `StateDB.ListDueTaskNotifications` drops the row, and it stays `pending` for the next start's catch-up list.
 - **An insert sets `next_attempt_at` 30 seconds after `created_at`, a lease,** so the Core daemon leaves a fresh row to its caller (R5). An attempt or a catch-up list claims the row with a compare-and-set on `attempts` (`StateDB.ClaimTaskNotification`), so no two of them push the same attempt, and `StateDB.MarkTaskNotificationDelivered` closes it.
+- **Rows close one at a time.** The catch-up list closes only the rows it claimed, each with `MarkTaskNotificationDelivered`. The store has no bulk close by recipient (no `MarkTaskNotificationsDelivered`), because it would also close a row written or claimed after the list was built (R6).
 - **Indexes**: `(recipient_session, status)` for the catch-up list, `(status, next_attempt_at)` for the Core daemon retry.
 
 ### `sentinel_scans`
 
 - **One row per transcript read the Stop hook could not finish** (R10): Claude fired the hook before it wrote the last turn. The key is `(session_id, transcript_path, offset)`, so a repeated write is a no-op.
-- **`offset`** is the transcript's size in bytes when the Stop hook fired. The drain scans forward from it (R10), so it reads the turn that fired the hook even when a later turn has landed.
-- **`status`**: `pending` until a later scan is no longer pending, then `done`, whether or not it found a sentinel.
-- **Readers**: the session's next lifecycle hook run, `notify-daemon` and the Core daemon job loop, through one shared function with no freshness window.
+- **`offset`** is the transcript's size in bytes when the Stop hook fired. The drain reads every main-chain assistant record from it up to the next main-chain user record (R10), so it reads the turn that fired the hook even when a later turn has landed.
+- **`status`**: `pending` until a later scan is no longer pending, then `done`, whether or not it found a sentinel. A row still pending 24 hours after `created_at` turns `done`.
+- **Readers**: the session's next lifecycle hook run, for that session only through `StateDB.ListPendingSentinelScansFor`, and the Core daemon job loop, for every session through `StateDB.ListPendingSentinelScans`, through one shared per-row function with no freshness window. The primary key serves the per-session read.
 - **Index**: `(status, created_at)` for the pending scans.
 
 ## Task states
@@ -184,7 +187,7 @@ stateDiagram-v2
     canceled --> [*]
 ```
 
-- **Terminal states are final** (FR-013). A move out of `completed`, `failed`, `canceled` or `rejected` is refused with `TASK_TERMINAL`, and a second terminal report changes nothing.
+- **Terminal states are final** (FR-013). A move out of `completed`, `failed`, `canceled` or `rejected` is refused with `TASK_TERMINAL`, and a second terminal report changes nothing. Two terminal reports that read the same `state_seq` race on the compare-and-set: one applies and writes one set of notification rows, and the other gets `TASK_TERMINAL`.
 - **A reply to `submitted` or `working` changes no state** (FR-043). Only a reply to `input_required` moves the Task, back to `working`.
 - **No timer moves a state** (FR-017). Overdue is computed on read: `eta` is set, `eta` is in the past, and the state is not terminal.
 - **`rejected` and `auth_required` exist for A2A** but no phase 1 command reaches them. "Interrupted" means `input_required` or `auth_required`.

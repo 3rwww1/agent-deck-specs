@@ -28,7 +28,7 @@ agent-deck message send <session> [<text> | --message-file <path>]
   5. Named Task exists, is not terminal and has the target as its Agent session; named Context was issued and matches the Task: `NOT_FOUND`, `TASK_TERMINAL`, `CONTEXT_UNKNOWN`, `INVALID_INPUT` (FR-018, FR-043).
   6. `--eta` or `--push-cmd` set and no running Core daemon: `CORE_DAEMON_REQUIRED`, naming `agent-deck daemon serve` (FR-027).
   7. Target stopped and no `--start-if-stopped`: `SESSION_STOPPED`, text `session stopped` (FR-009).
-- **Then the command records, starts and delivers:** it writes the Message record and any new Task in one transaction, starts the target if asked (60 seconds, FR-008), and delivers through the Native intake.
+- **Then the command records, starts and delivers:** it writes the Message record and any new Task in one transaction, through `StateDB.InsertMessageWithTask` (R1), starts the target if asked (60 seconds, FR-008), and delivers through the Native intake.
 - **A failed start or delivery prints `INTAKE_FAILED`** through `CLIOutput.ErrorWithData`, with the `message`, any `task` and the `receipt`, so the caller learns the Task id.
   - A Task this Message created moves to `failed`, with the reason `agent session did not start` or `delivery failed: <receipt detail>`. It never stays open.
   - A reply moves its Task from `input_required` to `working` only after the intake accepts it, so a failed reply leaves the Task in `input_required`.
@@ -80,7 +80,7 @@ agent-deck session cards --json
 ===AGENTDECK_DONE=== status=<ok|fail> task=<id> summary=<text>
 ```
 
-- **`task=` is optional and must come before `summary=`**, which runs to the end of the line (R10).
+- **`task=` is optional and must come before `summary=`**, which runs to the end of the line (R10). Only the text before `summary=` is read for `task=`, so a summary that contains `task=` names no Task.
 - **`status=ok` moves the Task to `completed`, `status=fail` to `failed`** (FR-012). A sentinel without `task=` behaves as today.
 
 ## Error codes
