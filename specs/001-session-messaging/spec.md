@@ -72,12 +72,13 @@ The Agent session needs more information before it can finish. It moves its Task
 
 **Acceptance scenarios**:
 
-1. **Given** a working Task, **When** the Agent session moves it to input required with a question, **Then** the Client session receives one plain Message carrying the question and the Task id. That push leaves the Task in input required and adds no second copy of the question to its history.
+1. **Given** a working Task, **When** the Agent session moves it to input required with a question, **Then** the Client session receives one plain Message carrying the question and the Task id. That push leaves the Task in input required and adds no turn to its history.
 2. **Given** a Task in input required, **When** the Client sends a Message that names the Task id, **Then** the same Task moves back to working, `agent-deck message send` returns that Task in the working state, and the Agent session receives the answer through its Native intake.
 3. **Given** a Task in a terminal state, **When** a Client sends a Message that names it, **Then** the Message is refused and no Task is created.
 4. **Given** a working Task, **When** a Client sends a Message that names it, **Then** the Agent session receives the Message, the Message joins the Task's history, and the Client gets the same Task back, still working.
 5. **Given** a Task in input required, **When** a Client runs `agent-deck message send` with a reply that names the Task and sets an ETA or a Push target, **Then** the reply is refused, nothing is delivered, and the Task keeps its state and settings, with the same error whether or not a Core daemon runs.
-6. **Given** a Task that a Message created and two later replies that name it, **Then** the Task's history holds the creating Message once, first, and then the two replies in order.
+6. **Given** a Task that a Message created and two later replies that name it, **When** the second reply joins the Task, **Then** the Task's history holds the creating Message once, first, and then the two replies in order.
+7. **Given** an open Task, **When** agent-deck sends the cancel push, the ETA passed Message or the restart list about it, **Then** none of them resumes the Task or adds a turn to its history.
 
 ---
 
@@ -193,7 +194,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **Message names a Task id that does not exist**: the send fails and no Task is created (C12).
 - **Message names a Task and a different Context id**: refused, as A2A requires. A Message that names only the Task id joins that Task's Context (C12).
 - **Message names a Task and sets an ETA or a Push target**: `agent-deck message send` refuses it, with or without the expects-result flag. Nothing is delivered, no session starts, and the Task's settings stay as they were. The error is the same whether or not a Core daemon runs (C20, C26).
-- **agent-deck notification that carries a Task id**: it never resumes or changes the Task and adds no turn to its history. It never moves a Task out of input required, so the Task keeps waiting for a reply (C25).
+- **agent-deck notification that carries a Task id**: it never resumes or changes the Task and adds no turn to its history. It never moves a Task out of input required: only a reply, the Task command, a cancel or deleting the Agent session does (C25).
 - **`comms` ledger off**: every Message still gets its Receipt, kept in its Message record in the state database (C6, C9).
 - **Push target command keeps failing**: the push is abandoned 24 hours after the first try (Q21).
 - **Core daemon down when a Message creates a Task with an ETA or a Push target**: the Message is refused (Q20).
