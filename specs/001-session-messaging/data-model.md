@@ -17,6 +17,7 @@ erDiagram
     tasks ||--o{ push_targets : has
     push_targets ||--o{ push_deliveries : runs
     tasks ||--o{ task_notifications : queues
+    messages ||--o| task_notifications : "pushed as"
 
     contexts {
         text id PK
@@ -77,9 +78,10 @@ erDiagram
         text last_error
     }
     task_notifications {
-        text task_id FK
-        text recipient_session
-        integer state_seq
+        text task_id PK, FK
+        text recipient_session PK
+        integer state_seq PK
+        text message_id FK
         text task_state
         text status
         integer attempts
@@ -118,7 +120,7 @@ erDiagram
 ### `tasks`
 
 - **One row per Task** (FR-029). `state` uses the A2A names in snake case: `submitted`, `working`, `input_required`, `completed`, `failed`, `canceled`, `rejected`, `auth_required`.
-- **`state_reason`** holds the reason of a failure that agent-deck caused: `agent session deleted` (FR-016), `agent session did not start` (FR-008), `delivery failed: <receipt detail>`.
+- **`state_reason`** holds why the Task reached its state, when a reason exists: the `task fail --reason` text, the sentinel's `summary=` text, or the reason of a failure that agent-deck caused: `agent session deleted` (FR-016), `agent session did not start` (FR-008), `delivery failed: <receipt detail>`.
 - **`created_by_message_id`** is set once, on insert, and never updated (C24).
 - **`state_seq`** starts at 0 and grows by one on every state change. Notification and delivery rows key on it, so a Task that reaches `input_required` twice gets two of each.
 - **`agent_session`** is the target of the creating Message; **`client_session`** is its `from_session`, empty for a Script client.
@@ -138,19 +140,26 @@ erDiagram
 
 - **One row per Push target per state change that triggers a push**, unique on `(push_target_id, state_seq)`, so its `id` is the delivery id reused on every retry of that change (FR-022). `task_state` records which state it reports.
 - **`status`**: `pending`, `delivered` or `abandoned`. `next_attempt_at` follows the R9 schedule; `abandoned` is set 24 hours after `first_attempt_at` (FR-024).
+- **An insert sets `next_attempt_at` 30 seconds out as a lease, and every attempt claims the row** with a compare-and-set on `attempts` (`StateDB.ClaimPushDelivery`), as for `task_notifications` (R5). `StateDB.RecordPushResult` writes the outcome only while `attempts` still equals the claim.
+- **Index**: `(status, next_attempt_at)` for the Core daemon retry.
 
 ### `task_notifications`
 
 - **One row per state change a Client session must hear about** (FR-039), written in the transaction that changes the state (R5). It is the outbox: the push runs after the commit, so a crash in between leaves the row pending, never lost.
 - **The key is `(task_id, recipient_session, state_seq)`,** so a repeated write is a no-op under `withBusyRetry`, and a state reached twice gets two rows. A `working` state never gets a row.
+- **`message_id`** is the `notification` Message written with the row, so every retry resends the same Message id and the Client session can drop a repeat.
 - **`status`**: `pending` until a push or a catch-up list is accepted by the session's Native intake, then `delivered`.
 - **`attempts` and `next_attempt_at`** drive the Core daemon retry of a running Client session that refused the push, on the R9 schedule. Retries stop 24 hours after `created_at`; the row stays `pending` for the next start's catch-up list.
+- **An insert sets `next_attempt_at` 30 seconds after `created_at`, a lease,** so the Core daemon leaves a fresh row to its caller (R5). An attempt or a catch-up list claims the row with a compare-and-set on `attempts` (`StateDB.ClaimTaskNotification`), so no two of them push the same attempt, and `StateDB.MarkTaskNotificationDelivered` closes it.
+- **Indexes**: `(recipient_session, status)` for the catch-up list, `(status, next_attempt_at)` for the Core daemon retry.
 
 ### `sentinel_scans`
 
 - **One row per transcript read the Stop hook could not finish** (R10): Claude fired the hook before it wrote the last turn. The key is `(session_id, transcript_path, offset)`, so a repeated write is a no-op.
+- **`offset`** is the transcript's size in bytes when the Stop hook fired. The drain scans forward from it (R10), so it reads the turn that fired the hook even when a later turn has landed.
 - **`status`**: `pending` until a later scan is no longer pending, then `done`, whether or not it found a sentinel.
-- **Readers**: the session's next hook run, `notify-daemon` and the Core daemon job loop, through one shared function with no freshness window.
+- **Readers**: the session's next lifecycle hook run, `notify-daemon` and the Core daemon job loop, through one shared function with no freshness window.
+- **Index**: `(status, created_at)` for the pending scans.
 
 ## Task states
 

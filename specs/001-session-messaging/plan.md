@@ -22,7 +22,7 @@ Phase 1 adds a native Task core to agent-deck: sessions send Messages to each ot
 
 **Project type**: one Go binary with a CLI, a TUI, a web server and daemons.
 
-**Performance goals**: a `message send` with nothing to start adds at most one indexed `state.db` write and one intake call to today's send path. A session start with no pending list costs one indexed query (R6). A Stop hook never waits on a transcript or a Push target (R9, R10).
+**Performance goals**: a `message send` with nothing to start adds at most one indexed `state.db` write and one intake call to today's send path. A session start with no pending list costs two indexed queries (R6). A Stop hook never waits on a transcript or a Push target (R9, R10).
 
 **Constraints**: 64 KB per Message and 64 KB of inline Artifact content per Task (FR-007, FR-019). 60 seconds to wait for a started session's intake (FR-008). Push retries stop 24 hours after the first attempt (FR-024).
 
@@ -48,7 +48,7 @@ The specs repo's `.specify/memory/constitution.md` is still the blank template. 
 | Review rule 2, resolve the profile first | every command calls `session.ResolveProfileForStorage` before opening `state.db` | Pass |
 | Review rule 3, no byte cuts on display text | the 64 KB check counts UTF-8 bytes and refuses, never cuts; list Messages use `truncateWidth` | Pass |
 | Review rule 4, join what you start | `daemonServe` cancels and joins the job goroutine before every exit call (R8); start lists and hook-path pushes run in detached child processes, so no goroutine outlives a command (R6, R9) | Pass |
-| Startup hot path timed before and after | a start gains one indexed query and never waits on delivery (R6) | Pass |
+| Startup hot path timed before and after | a start gains two indexed queries and never waits on delivery (R6) | Pass |
 | No changes to `CHANGELOG.md`, `.github/`, release files or `go.mod` | none needed | Pass |
 | One problem per PR, under 200 files | phase 1 splits into the PR slices of `tasks.md` | Pass |
 
@@ -91,13 +91,13 @@ internal/
 │   ├── task.go
 │   ├── notify.go
 │   ├── startlists.go
+│   ├── sentinel.go           # sentinel_scans drain (R10)
 │   ├── push.go
 │   ├── jobs.go               # Core daemon job loop (R8)
 │   ├── events.go             # task.state and session.started_by_message kinds (R12)
 │   └── a2a.go                # A2A JSON encoders
 ├── cards/                    # new: Agent Card builder (R11)
-├── send/                     # changed: Claude socket target lookup moved in (R3)
-├── session/                  # changed: post-start hook, delete hook, sentinel parser
+├── session/                  # changed: start and delete hooks, Claude socket target lookup, sentinel parser and scan
 ├── logging/                  # changed: CompMessaging
 └── testutil/fakeintake/      # new: fake Native intake binaries for tests (R15)
 cmd/agent-deck/
@@ -106,7 +106,8 @@ cmd/agent-deck/
 ├── messaging_cmd.go          # new: hidden deliver-start-lists and deliver-pushes
 ├── session_card_cmd.go       # new: session card, session cards
 ├── daemon_cmd.go             # changed: starts the job loop
-├── hook_handler.go           # changed: sentinel with task=
+├── hook_handler.go           # changed: sentinel with task=, sentinel drain, deliver-pushes child start
+├── notify_daemon_cmd.go      # changed: sentinel drain, deliver-pushes child start
 └── testdata/goldens/         # new help goldens
 docs/events.md                # changed: two event kinds
 skills/agent-deck/references/ # changed: CLI reference for the new commands

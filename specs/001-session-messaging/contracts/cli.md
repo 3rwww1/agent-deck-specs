@@ -24,7 +24,7 @@ agent-deck message send <session> [<text> | --message-file <path>]
   1. Text present and at most 64 KB in UTF-8: `MESSAGE_TOO_LARGE`, else `INVALID_INPUT`.
   2. `--task` with `--eta` or `--push-cmd`: `INVALID_INPUT` (FR-043, C20, C26).
   3. `--eta` or `--push-cmd` without `--task` and without `--expect-result`: `INVALID_INPUT` naming `--expect-result` (FR-044).
-  4. Target resolves to one session, publishes an Agent Card and is not a shell or a pi session: `NOT_FOUND`, `AMBIGUOUS`, `NOT_AN_AGENT_SESSION` (FR-005, FR-042). A Role with a blank `spec.description` also fails with `NOT_AN_AGENT_SESSION`, and its text names the Role file and `spec.description` (C22).
+  4. Target resolves to one session, publishes an Agent Card and is not a shell or a pi session: `NOT_FOUND`, `AMBIGUOUS`, `NOT_AN_AGENT_SESSION` (FR-005, FR-042). Every Agent Card build error also fails with `NOT_AN_AGENT_SESSION` and the builder's text: a blank `spec.description` names the Role file and `spec.description` (C22), a definition that does not load names its file, and a `spec.role` that is not loaded names the Role (R11).
   5. Named Task exists, is not terminal and has the target as its Agent session; named Context was issued and matches the Task: `NOT_FOUND`, `TASK_TERMINAL`, `CONTEXT_UNKNOWN`, `INVALID_INPUT` (FR-018, FR-043).
   6. `--eta` or `--push-cmd` set and no running Core daemon: `CORE_DAEMON_REQUIRED`, naming `agent-deck daemon serve` (FR-027).
   7. Target stopped and no `--start-if-stopped`: `SESSION_STOPPED`, text `session stopped` (FR-009).
@@ -56,7 +56,7 @@ agent-deck message send <session> [<text> | --message-file <path>]
 | `task working <id>` | moves the Task to `working` | FR-011 |
 | `task input-required <id> [--message <text>]` | moves it to `input_required`; the text joins the history as the Agent's question | FR-011 |
 | `task complete <id> [--artifact-file <path>] [--artifact-link <url>]` | moves it to `completed`, with optional Artifacts | FR-011, FR-019 |
-| `task fail <id> [--reason <text>]` | moves it to `failed` | FR-011 |
+| `task fail <id> [--reason <text>]` | moves it to `failed`, with the reason stored as `state_reason` | FR-011 |
 | `task cancel <id>` | moves it to `canceled` and sends the Agent session a Message | FR-014 |
 | `task push add <id> --cmd <argv-json>` | registers a Push target on an existing Task; needs a running Core daemon | FR-021, FR-027 |
 
@@ -71,7 +71,7 @@ agent-deck session card <session> --json
 agent-deck session cards --json
 ```
 
-- **`session card`** prints one Agent Card. A session with no Native intake fails with `NOT_AN_AGENT_SESSION`; a Role with a blank `spec.description` fails with an error that names `spec.description` (FR-031, FR-032).
+- **`session card`** prints one Agent Card. A session with no Native intake fails with `NOT_AN_AGENT_SESSION`. Every other build error fails with `NOT_AN_AGENT_SESSION` too, with the builder's text, such as the one naming `spec.description` for a blank description (FR-031, FR-032).
 - **`session cards`** prints `{"cards": [{"sessionId": "...", "card": {...}}]}` for every session that publishes a card and leaves out the rest, so one bad Role never fails the list (C23).
 
 ## Completion sentinel
@@ -87,4 +87,4 @@ agent-deck session cards --json
 
 - **New:** `MESSAGE_TOO_LARGE`, `NOT_AN_AGENT_SESSION`, `SESSION_STOPPED`, `CORE_DAEMON_REQUIRED`, `TASK_TERMINAL`, `CONTEXT_UNKNOWN`, `INTAKE_FAILED`.
 - **Reused:** `INVALID_INPUT` (already in `internal/core/errors.go`), `NOT_FOUND` and `AMBIGUOUS`, with their current meaning.
-- **`DELIVERY_FAILED` is not used.** `session send` returns it for its own failures: a typed message whose submission was not confirmed, and failed queue, approve, ref, `send-keys` and draft-guard steps. A Native intake failure is a different event, so it gets its own code.
+- **`DELIVERY_FAILED` is not used.** `session send` returns it for its own failures, a failed Claude socket write included, with no Task id. `INTAKE_FAILED` carries the `message`, any `task` and the `receipt`, so a caller learns the Task id it must follow and never mistakes a failed Message for a failed `session send`.
