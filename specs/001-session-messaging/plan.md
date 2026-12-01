@@ -79,6 +79,7 @@ internal/
 ├── statedb/
 │   ├── messages.go           # new: contexts, messages tables and queries
 │   ├── tasks.go              # new: tasks, task_artifacts, task_notifications
+│   ├── statedb.go            # changed: DeleteMetaIfValue (R5)
 │   ├── push.go               # new: push_targets, push_deliveries
 │   └── sentinel.go           # new: sentinel_scans
 ├── intake/                   # new: Native intake adapters (R3, R4)
