@@ -123,7 +123,7 @@ erDiagram
 - **`state_reason`** holds why the Task reached its state, when a reason exists: the `task fail --reason` text, the sentinel's `summary=` text, or the reason of a failure that agent-deck caused: `agent session deleted` (FR-016), `agent session moved to another profile` (R7), `agent session did not start` (FR-008), `delivery failed: <receipt detail>`.
 - **`created_by_message_id`** is set once, on insert, and never updated (C24).
 - **`state_seq`** starts at 0 and grows by one on every state change. Notification and delivery rows key on it, so a Task that reaches `input_required` twice gets two of each.
-- **Every state change is a compare-and-set on `state_seq`** (`WHERE id = ? AND state_seq = ?`), run by `StateDB.ApplyTaskTransition` with the seq `Transition` read (R1). When no row changed, `Transition` reads the Task again: a terminal Task gives `TASK_TERMINAL`, any other state is checked against the move and retried.
+- **Every state change is a compare-and-set on `state_seq`** (`WHERE id = ? AND state_seq = ?`), run by `StateDB.ApplyTaskTransition` with the seq `Transition` read (R1). When no row changed, `Transition` reads the Task again: a terminal Task gives `TASK_TERMINAL`, any other state is checked against the move and retried, at most 5 times. Past that cap `Transition` returns the typed `TransitionContendedError` naming the Task.
 - **`agent_session`** is the target of the creating Message; **`client_session`** is its `from_session`, empty for a Script client.
 - **`eta`** is optional. `eta_notified_at` is set when the Core daemon sends the ETA Message, so it is sent once (FR-025).
 - **Indexes**: `(agent_session, state)` for the restart list, `(client_session)`, and `(eta)` where `eta_notified_at IS NULL` for the Core daemon scan.
@@ -140,14 +140,14 @@ erDiagram
 ### `push_deliveries`
 
 - **One row per Push target per state change that triggers a push**, unique on `(push_target_id, state_seq)`, so its `id` is the delivery id reused on every retry of that change (FR-022). `task_state` records which state it reports.
-- **`status`**: `pending`, `delivered` or `abandoned`. `next_attempt_at` follows the R9 schedule; `abandoned` is set 24 hours after `first_attempt_at` (FR-024), with `next_attempt_at` set to NULL through `StateDB.RecordPushResult` with a zero next time.
+- **`status`**: `pending`, `delivered` or `abandoned`. `next_attempt_at` follows the R9 schedule; `first_attempt_at` is set when the row is inserted, in the state change's transaction, and the 24 hour window runs from that insert. `abandoned` is set 24 hours after `first_attempt_at` (FR-024), with `next_attempt_at` set to NULL through `StateDB.RecordPushResult` with a zero next time.
 - **`StateDB.EnsurePushDelivery` writes the row once per `(push_target_id, state_seq)`** and reports whether it wrote one; `StateDB.ListDuePushDeliveries` returns the pending rows whose `next_attempt_at` has passed.
 - **An insert sets `next_attempt_at` 30 seconds out as a lease, and every attempt claims the row** with a compare-and-set on `attempts` (`StateDB.ClaimPushDelivery`), as for `task_notifications` (R5). `StateDB.RecordPushResult` writes the outcome only while `attempts` still equals the claim.
 - **Index**: `(status, next_attempt_at)` for the Core daemon retry.
 
 ### `task_notifications`
 
-- **One row per state change a Client session must hear about** (FR-039), written in the transaction that changes the state (R5). It is the outbox: the push runs after the commit, so a crash in between leaves the row pending, never lost.
+- **One row per state change a Client session must hear about** (FR-039), written in the transaction that changes the state (R5). It is the outbox: the push runs after the commit, so a crash in between leaves the row pending, never lost. A move to `canceled` also writes a row whose `recipient_session` is the Task's `agent_session`, so the Agent session hears of the cancel through the same outbox (FR-014, R5).
 - **The key is `(task_id, recipient_session, state_seq)`,** so a repeated write is a no-op under `withBusyRetry`, and a state reached twice gets two rows. A `working` state never gets a row.
 - **`message_id`** is the `notification` Message written with the row, so every retry resends the same Message id and the Client session can drop a repeat.
 - **`status`**: `pending` until a push or a catch-up list is accepted by the session's Native intake, then `delivered`.
@@ -199,7 +199,7 @@ stateDiagram-v2
 | to `working` | nothing | nothing | nothing |
 | to an interrupted state | `task_notifications` row, then a push Message | `task_notifications` row | `push_deliveries` row, then the Push target runs |
 | to a terminal state | `task_notifications` row, then a push Message | `task_notifications` row | `push_deliveries` row, then the Push target runs |
-| to `canceled` | as terminal, plus a Message to the Agent session (FR-014) | same | same |
+| to `canceled` | as terminal, plus a `task_notifications` row for the Agent session and its push Message (FR-014) | same | same |
 
 ## Validation rules
 
