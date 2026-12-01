@@ -11,7 +11,7 @@ One unit of communication from one session to another, carrying text and optiona
 _Avoid_: send, ping, note
 
 **Task**:
-A unit of work one session owns for another, with an id, a Task state, and the Artifacts it produced. It remembers the Message that created it, and each later Message that names it joins its history. A2A `Task`.
+A unit of work one session owns for another, with an id, a Task state, and the Artifacts it produced. It remembers the Message that created it, which starts its history, and each later Message that names it joins that history. A2A `Task`.
 _Avoid_: job, request, ticket
 
 **Artifact**:
