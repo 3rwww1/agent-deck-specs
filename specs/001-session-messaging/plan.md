@@ -2,7 +2,7 @@
 
 **Branch**: `001-session-messaging-design` | **Date**: 2026-12-01 | **Spec**: [`spec.md`](spec.md)
 
-**Input**: feature specification from `specs/001-session-messaging/spec.md`, decisions Q1-Q27 and C1-C26 in [`decisions.md`](../../decisions.md).
+**Input**: feature specification from `specs/001-session-messaging/spec.md`, decisions Q1-Q27 and C1-C27 in [`decisions.md`](../../decisions.md).
 
 ## Summary
 
@@ -32,11 +32,11 @@ No item is left as NEEDS CLARIFICATION. The two unknowns, Codex queue delivery i
 
 ## Confirmed design calls
 
-The project owner confirmed these calls where `decisions.md` leaves them open, and kept the existing rules around them:
+The project owner confirmed these calls on top of `decisions.md`, and kept the existing rules around them:
 
 - **Lifecycle operations never wait on delivery.** A Stop hook hands its pushes to the detached `agent-deck messaging deliver-pushes` child, which is how the plan reads Q19 (R9). A session start hands its catch-up lists to the detached `agent-deck messaging deliver-start-lists` child (R6).
-- **The Core daemon retries a refused push to a running Client session.** It follows the R9 schedule for at most 24 hours. A refused state-change push then waits for the next start's catch-up list, and an ETA notice row, which no list carries, turns `abandoned`, and it never starts a stopped Client session (R5).
-- **An ETA that passes while the Client session is stopped only flags the Task overdue.** No ETA Message is queued for that Client session or replayed when it starts again, and a running Client session still gets one (FR-025, R8).
+- **The Core daemon retries a refused push to a running Client session.** It follows the R9 schedule for at most 24 hours. A refused state-change push then waits for the next start's catch-up list, and an ETA notice row, which no list carries, turns `abandoned`. The Core daemon never starts a stopped Client session (R5).
+- **An ETA handled while the Client session is stopped only flags the Task overdue.** The Core daemon decides at its next pass after the ETA, or at its catch-up on start: a Client session stopped then gets no ETA Message, queued or replayed on its next start, and one running then still gets it (C27, FR-025, R8).
 - **The restart list and the Receipt rules stay as R5 and R6 state them.** No call changes what a list names or when a delivery counts as accepted.
 
 ## Constitution check
