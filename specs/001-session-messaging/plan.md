@@ -32,11 +32,12 @@ No item is left as NEEDS CLARIFICATION. The two unknowns, Codex queue delivery i
 
 ## Confirmed design calls
 
-The project owner confirmed two calls this plan makes where `decisions.md` leaves the mechanism open, and kept the existing rules around them:
+The project owner confirmed these calls where `decisions.md` leaves them open, and kept the existing rules around them:
 
-- **Lifecycle operations never wait on delivery.** A Stop hook hands its pushes to the detached `agent-deck messaging deliver-pushes` child, and a session start hands its catch-up lists to the detached `agent-deck messaging deliver-start-lists` child, which is how the plan reads Q19 (R6, R9).
-- **The Core daemon retries a refused push to a running Client session.** It follows the R9 schedule for at most 24 hours, then leaves the row for the next start's catch-up list, and it never starts a stopped Client session (R5).
-- **The restart list and the Receipt rules stay as R5 and R6 state them.** Neither call changes what a list names or when a delivery counts as accepted.
+- **Lifecycle operations never wait on delivery.** A Stop hook hands its pushes to the detached `agent-deck messaging deliver-pushes` child, which is how the plan reads Q19 (R9). A session start hands its catch-up lists to the detached `agent-deck messaging deliver-start-lists` child (R6).
+- **The Core daemon retries a refused push to a running Client session.** It follows the R9 schedule for at most 24 hours. A refused state-change push then waits for the next start's catch-up list, and an ETA notice row, which no list carries, turns `abandoned`, and it never starts a stopped Client session (R5).
+- **An ETA that passes while the Client session is stopped only flags the Task overdue.** No ETA Message is queued for that Client session or replayed when it starts again, and a running Client session still gets one (FR-025, R8).
+- **The restart list and the Receipt rules stay as R5 and R6 state them.** No call changes what a list names or when a delivery counts as accepted.
 
 ## Constitution check
 

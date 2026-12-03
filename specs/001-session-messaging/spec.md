@@ -37,6 +37,10 @@ Terms in capitals (Message, Task, Artifact, Context, Task state, Client, Client 
 - Q: Do the Messages agent-deck sends about a Task count as replies to that Task? → A: No. The reply rule of C12 covers an incoming reply to an existing Task. The state change push, the ETA passed Message, the cancel push and the restart lists are notifications: they never resume or change a Task and add no turn to its history. A conversational Message behind a notification, such as the question of a Task in input required, stays in the history where it belongs and is not copied for the notification. The notification for a Task in input required leaves it waiting there, because a notification never counts as the reply (C25).
 - Q: Does the refusal of a reply that names a Task and sets an ETA or a Push target come before the Core daemon check? → A: Yes. Like the C18 refusal, it is input validation, so its error never depends on whether a Core daemon runs. The Q20 Core daemon check still applies to a valid Message that needs it (C26).
 
+### Session 2026-12-03
+
+- Q: What happens when a Task's ETA passes while its Client session is stopped? → A: The Task is flagged overdue, and agent-deck neither queues an ETA reminder for that Client session nor replays one when it starts again. Its one restart Message still lists only the Tasks that reached a terminal or interrupted state while it was stopped (C13). A running Client session still gets the ETA Message.
+
 ## User scenarios and testing *(mandatory)*
 
 Phase 1 covers user stories 1 to 5 inside one profile on one host. Phase 2 covers user stories 6 and 7.
@@ -130,14 +134,14 @@ A Client can set an ETA, cancel a Task, and send to a stopped session. Session r
 
 **Acceptance scenarios**:
 
-1. **Given** a Task with an ETA and a running Core daemon, **When** the ETA passes, **Then** the Client session receives one Message saying the Task passed its ETA, Script clients see the Task flagged overdue, and the Task state does not change.
+1. **Given** a Task with an ETA and a running Core daemon, **When** the ETA passes, **Then** a running Client session receives one Message saying the Task passed its ETA, Script clients see the Task flagged overdue, and the Task state does not change. A Client session stopped when the ETA passes gets no ETA Message, then or when it starts again, and its restart Message lists the Task only for a state change; the Task stays flagged overdue.
 2. **Given** an open Task, **When** the Client cancels it, **Then** the Task moves to canceled and the Agent session is told by push.
 3. **Given** an Agent session with open Tasks, **When** it restarts, **Then** it receives one Message listing its open Tasks.
 4. **Given** an Agent session with open Tasks, **When** it is deleted, **Then** its open Tasks move to failed with the reason `agent session deleted`.
 5. **Given** a stopped Agent session, **When** a Message with the start-if-stopped flag arrives, **Then** agent-deck starts the session, waits up to 60 seconds for its Native intake, delivers, and publishes an event naming the sender and the Task, if any, which `agent-deck events follow --session <id>` shows.
 6. **Given** a stopped Agent session that does not come up within 60 seconds, **When** the wait ends, **Then** the Client gets a failed Receipt and the Task, if any, moves to failed with the reason `agent session did not start`.
 7. **Given** a stopped Agent session, **When** a Message without the start-if-stopped flag arrives, **Then** it is refused with the text `session stopped` only.
-8. **Given** a Core daemon that was stopped while it held pending reminders or pushes, **When** it starts again, **Then** it sends every ETA reminder that came due and reruns every pending push.
+8. **Given** a Core daemon that was stopped while it held pending reminders or pushes, **When** it starts again, **Then** it sends every ETA reminder that came due to a Client session that is running, as FR-025 says, and reruns every pending push.
 9. **Given** a stopped Client session whose Tasks complete, **When** it next starts, **Then** it receives one Message listing those Tasks, and no push started it earlier.
 
 ---
@@ -188,6 +192,7 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 - **A session other than the Agent session reports on a Task**: the change is accepted like the Agent session's own, and a terminal state still wins only if it comes first (C1).
 - **Client session stopped when its Task changes**: no push starts it; on its next start it gets one Message listing every Task that reached a terminal or interrupted state meanwhile, and none that only moved to working (C2, C13).
 - **Client session deleted before its Task changes**: the Task keeps the result and nobody is told (C2).
+- **ETA passes while the Client session is stopped**: the Task is flagged overdue, and no ETA Message is sent then or on the next start; the restart Message lists only state changes (FR-025, C13).
 - **URL Push target outside this machine and the Tailnet ranges**: refused when it is registered (C3; open: C11).
 - **Client leaves out the expects-result flag**: the Message is delivered, no Task is created, and the Client gets a direct Message back (C4), unless it sets an ETA or registers a Push target, which is refused (C10, C20), or names a Task that accepts it and sets neither, which gets that Task back (C12, C21).
 - **ETA or Push target without the expects-result flag, no Task named**: `agent-deck message send` refuses the Message at input validation, with an error that names the flag. No Core daemon check runs, no session starts, and no Task is created (C10, C18).
@@ -249,11 +254,11 @@ A Client in one profile sends Messages to sessions of another profile, or of ano
 
 **ETA and the Core daemon**
 
-- **FR-025**: A Client MUST be able to set an ETA in the agent-deck extension. When it passes, the Client session MUST receive one Message saying so, and the Task MUST be flagged overdue for Script clients (Q6). The overdue flag comes from the passed ETA, not from that Message, which stays a notification under FR-020 (C25).
+- **FR-025**: A Client MUST be able to set an ETA in the agent-deck extension. When it passes, a running Client session MUST receive one Message saying so, and the Task MUST be flagged overdue for Script clients (Q6). A Client session stopped when the ETA passes MUST NOT get that Message, then or on its next start: agent-deck MUST NOT queue or replay it, and the restart Message of FR-039 lists only Task state changes (C13). The overdue flag comes from the passed ETA, not from that Message, which stays a notification under FR-020 (C25).
 - **FR-026**: ETA reminders and push retries MUST run only in the Core daemon, one per profile behind its owner lock. The first push on a state change MUST run in the command that made the change (Q19).
 - **FR-027**: A Message that sets an ETA or registers a Push target MUST be refused when the profile has no running Core daemon, with an error that names `agent-deck daemon serve`. A Task with neither MUST work without the Core daemon. On `agent-deck message send`, this check MUST run after the FR-044 input validation, and only on a Message that passes it (Q20, C18). The FR-043 refusal of a Message that names a Task and sets an ETA or registers a Push target MUST also come before this check, so its error never depends on whether a Core daemon runs. The check MUST still run on a valid Message that needs it (C26).
 - **FR-044**: `agent-deck message send` MUST refuse a Message that names no Task and sets an ETA or registers a Push target when the Client leaves out the expects-result flag. FR-043 covers a Message that names a Task. The refusal is input validation: its error MUST name the expects-result flag, and it MUST come before the FR-027 Core daemon check, before a stopped Agent session is started, before a Task is created and before delivery (C18). agent-deck MUST NOT create a Task from an ETA or a Push target alone. A plain Message with the start-if-stopped flag MUST still start a stopped Agent session without creating a Task (C10, C20; open: C19, phase 2 design).
-- **FR-028**: On start, the Core daemon MUST send every ETA reminder that came due while it was stopped and rerun every pending push (Q20).
+- **FR-028**: On start, the Core daemon MUST send every ETA reminder that came due while it was stopped to each Client session that is running (FR-025) and rerun every pending push (Q20).
 
 **Storage**
 
