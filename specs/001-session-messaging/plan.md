@@ -36,7 +36,7 @@ The project owner confirmed these calls on top of `decisions.md`, and kept the e
 
 - **Lifecycle operations never wait on delivery.** A Stop hook hands its pushes to the detached `agent-deck messaging deliver-pushes` child, which is how the plan reads Q19 (R9). A session start hands its catch-up lists to the detached `agent-deck messaging deliver-start-lists` child (R6).
 - **The Core daemon retries a refused push to a running Client session.** It follows the R9 schedule for at most 24 hours. A refused state-change push then waits for the next start's catch-up list, and an ETA notice row, which no list carries, turns `abandoned`. The Core daemon never starts a stopped Client session (R5).
-- **A Client session stopped when the Core daemon handles a passed ETA gets no ETA Message; the Task reads as overdue either way.** The Core daemon sends it at its next pass after the ETA, or at its catch-up on start, to a Client session running at that moment, and sends nothing when a stopped Client session next starts (C27, FR-025, R8).
+- **A Client session stopped when the Core daemon handles a passed ETA gets no ETA Message; the Task reads as overdue either way.** The Core daemon sends the ETA Message at its next pass after the ETA, or at its own catch-up when it starts, to a Client session running at that moment, and sends nothing when a stopped Client session next starts (C27, FR-025, R8).
 - **The restart list and the Receipt rules stay as R5 and R6 state them.** No call changes what a list names or when a delivery counts as accepted.
 
 ## Constitution check
