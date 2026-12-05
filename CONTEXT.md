@@ -84,7 +84,7 @@ _Avoid_: done marker, done line
 ### Expectations
 
 **ETA**:
-The time by which a Client expects a Task to reach a terminal Task state. Passing it reminds the Client and never changes the Task state.
+The time by which a Client expects a Task to reach a terminal Task state. Passing it flags the Task overdue, reminds a running Client session, and never changes the Task state.
 _Avoid_: deadline, timeout, expiry
 
 **agent-deck extension**:
