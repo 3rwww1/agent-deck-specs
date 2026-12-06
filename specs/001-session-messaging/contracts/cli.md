@@ -33,6 +33,9 @@ agent-deck message send <session> [<text> | --message-file <path>]
   - A Task this Message created moves to `failed`, with the reason `agent session did not start` or `delivery failed: <receipt detail>`. The move applies only on the `state_seq` the insert wrote, 0, so a Task the Agent session already reported on, after a write that reached it before the Receipt failed, keeps the state it reported. Otherwise it never stays open, and the command delivers that move's notifications and Push targets at once, as every `task` subcommand does.
   - A reply moves its Task from `input_required` to `working` only after the intake accepts it, so a failed reply leaves the Task in `input_required`. The reply still joins the Task's history, with its `failed` Receipt (FR-041).
   - The move applies only on the `state_seq` that check 5 read. A Task that changed after the check, ended, answered by another reply or moved to a new question, keeps its state, and the reply still succeeds with `task` in its current state: the reply answered the question the check saw, never a later one.
+- **With the `comms` ledger on, the command writes one send record and one delivery record, both keyed by the Message id, through `intake`** (FR-041).
+  - An accepted Native intake hand-off records the delivery state `typed`, the same state `session send` records for a hand-off whose landing it has not seen.
+  - A failed start or delivery records `failed`, with the Receipt detail.
 - **The sender is a Client session only in its own profile.** `AGENTDECK_INSTANCE_ID` counts only when `AGENTDECK_PROFILE` equals the resolved profile; otherwise the sender is a Script client (FR-002).
 - **Success output:**
 
@@ -72,6 +75,10 @@ agent-deck message send <session> [<text> | --message-file <path>]
 - **A move out of a terminal state fails with `TASK_TERMINAL`** and changes nothing (FR-013).
 - **A move that loses the compare-and-set on every retry fails with `TASK_CONTENDED`** and changes nothing, so the caller can run it again.
 - **`task working` on a `working` Task succeeds and changes nothing.** Any other move the `data-model.md` state diagram lacks fails with `INVALID_INPUT` and changes nothing.
+- **A notification is a plain Message whose text points at `task get`** (FR-014, FR-020). Each one carries `aboutTask` with the Task id in the agent-deck extension.
+  - On a cancel, the Agent session gets `agent-deck: task <id> was canceled, stop working on it (agent-deck task get <id>)`.
+  - On a terminal or interrupted state, the Client session gets `agent-deck: task <id> is now <state> (agent-deck task get <id>)`. `<state>` is the stored name, such as `input_required`, and a `state_reason` follows it after a colon.
+  - A session that is both Client and Agent of a canceled Task gets only the Agent text.
 - **`task wait` exit codes:** 0 when a listed state is reached, non-zero on `--timeout`. A terminal state outside `--until` ends the wait at once, non-zero, with `TASK_TERMINAL` and the Task, so `--until working` on a Task that fails never waits forever.
 - **`task push add` on a terminal Task fails with `TASK_TERMINAL`** and records nothing. On an open Task the target fires from the next state change on: the state the Task is already in sends it nothing.
 
